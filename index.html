@@ -1,0 +1,496 @@
+<!DOCTYPE html>
+<html lang="no">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Pengeblikk</title>
+<meta name="description" content="Pengeblikk holder øye med abonnementene dine: se hva du betaler, få varsel før prøveperioder blir betalt, og finn nye abonnementer i Gmail.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#2b2f6b">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Pengeblikk">
+<style>
+/* VOICE: rolig, ærlig økonomiverktøy – som en god avisgrafikk om dine egne penger
+   IDEA: et kontoutskrift-ark der de faste trekkene er tatt ut og lagt på en tidslinje
+   PICTURE: stor årssum på gul flate + tidslinje over de neste 60 dagenes trekk
+   COLOUR and TYPE: hvitt, blekk #101418, varm gul #ffd84a kun bak nøkkeltallet, skifer; natt #101418; Manrope
+   LAYOUT: tall og tidslinje først, varsler, så listen og verktøyene */
+@import url('https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap');
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#101418);--ink:light-dark(#101418,#eef1f4);--dim:light-dark(#56606b,#9aa5b1);--line:light-dark(#e3e6ea,#262d35);--soft:light-dark(#f4f5f7,#171d23);--y:#ffd84a;--yink:#101418;--red:light-dark(#c4321f,#ff7a66);--ok:light-dark(#1f7a4d,#5fd39a);--slate:light-dark(#5b6b7c,#8a9bad)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Manrope,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(22px,3.5vw,48px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+h1{font-size:clamp(30px,4vw,44px);line-height:1.05;margin:0 0 6px;text-wrap:balance;font-weight:800}
+h2{font-size:24px;line-height:1.15;margin:0 0 14px;font-weight:800}
+.sub{color:var(--dim);margin:0;max-width:70ch}
+.hero{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:28px;margin-top:22px}
+.key{background:var(--y);color:var(--yink);border-radius:14px;padding:22px 24px;display:flex;flex-direction:column;justify-content:space-between;gap:18px}
+.key .lbl{font-weight:700;font-size:16px}
+.key .big{font-size:clamp(40px,6vw,64px);font-weight:800;line-height:1;letter-spacing:-1px;white-space:nowrap}
+.key .mo{font-size:18px;font-weight:600}
+.kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.kpis div{background:#ffffff8c;border-radius:10px;padding:8px 10px}
+.kpis b{display:block;font-size:22px;line-height:1.1}.kpis span{font-size:13px}
+.fig{border:1px solid var(--line);border-radius:14px;padding:14px 16px;display:flex;flex-direction:column;gap:6px}
+.plot{position:relative;height:150px}.plot>svg{position:absolute;inset:0;width:100%;height:100%}
+.fighead{font-weight:700;font-size:15px}
+.up{display:grid;gap:2px;font-size:15px}.up div{display:grid;grid-template-columns:5.5em minmax(0,1fr) auto;gap:10px;padding:4px 0;border-top:1px solid var(--line)}.up span:nth-child(2){overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700}.up span:last-child{white-space:nowrap;font-variant-numeric:tabular-nums}.up .d{color:var(--dim)}.up i{display:inline-block;width:10px;height:10px;border-radius:5px;background:var(--y);border:1px solid var(--ink);margin-right:6px}
+.fighead span{color:var(--dim);font-weight:500}
+.alerts{display:grid;gap:8px;margin-top:22px}
+.al{display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:12px 14px;border-radius:10px;background:var(--soft);border-left:4px solid var(--slate)}
+.al.hot{border-left-color:var(--red)}.al.trial{border-left-color:var(--red);background:light-dark(#fff1ee,#2a1a18)}
+.al .t{flex:1 1 260px}.al b{font-weight:800}
+.al .when{font-weight:800;white-space:nowrap}
+.btn{min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--ink);background:var(--ink);color:var(--bg);font:700 15px Manrope,sans-serif;cursor:pointer;white-space:nowrap}
+.btn.ghost{background:transparent;color:var(--ink);border-color:var(--line)}
+.btn.sm{min-height:36px;padding:0 10px;font-size:14px}
+.btn:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,.chip:focus-visible,summary:focus-visible{outline:3px solid #3b82f6;outline-offset:2px}
+.bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:14px}
+.bar .grow{flex:1 1 200px}
+input,select,textarea{font:16px Manrope,sans-serif;color:var(--ink);background:var(--bg);border:1px solid light-dark(#c9ced5,#36404a);border-radius:10px;padding:10px 12px;min-height:44px;width:100%}
+label{font-weight:700;font-size:14px;display:grid;gap:4px}
+.form{border:1px solid var(--line);border-radius:14px;padding:18px;margin-bottom:18px;background:var(--soft)}
+.form[hidden]{display:none}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 14px}
+.chip{min-height:36px;padding:0 12px;border-radius:18px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:600 14px Manrope,sans-serif;cursor:pointer}
+.hint{color:var(--dim);font-size:14px;margin:6px 0 0}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th{text-align:left;font-size:13px;color:var(--dim);font-weight:700;padding:8px 8px;border-bottom:2px solid var(--ink)}
+td{padding:10px 8px;border-bottom:1px solid var(--line);vertical-align:middle}
+td.n,th.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.nm b{display:block}.nm small{color:var(--dim)}
+.tag{display:inline-block;padding:2px 8px;border-radius:10px;font-size:13px;font-weight:700;background:var(--soft);white-space:nowrap}
+.tag.sjelden{background:light-dark(#fde2dd,#3a1e1a);color:var(--red)}.tag.trial{background:var(--y);color:var(--yink)}
+.acts{display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap}
+.empty{padding:28px;border:2px dashed var(--line);border-radius:14px;text-align:center;color:var(--dim)}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:36px}
+.cat{display:grid;grid-template-columns:9em minmax(0,1fr) auto;gap:10px;align-items:center;margin-bottom:8px;font-size:15px}
+.cat .tr{height:14px;background:var(--soft);border-radius:7px;overflow:hidden}.cat .tr i{display:block;height:100%;background:var(--ink);border-radius:7px}
+.cat .v{font-weight:700;white-space:nowrap;font-variant-numeric:tabular-nums}
+.check li{list-style:none;margin:0 0 8px}.check{padding:0;margin:0}
+.check label{display:flex;gap:10px;align-items:flex-start;font-weight:500;font-size:15px;cursor:pointer}
+.check input{width:22px;min-height:22px;height:22px;margin-top:2px;flex:none;accent-color:var(--ink)}
+.check b{font-weight:800}
+.saved{margin-top:24px;padding-top:18px;border-top:1px solid var(--line)}
+.saved .tot{font-size:22px;font-weight:800;color:var(--ok)}
+.mail{margin-top:22px;border:1px solid var(--line);border-radius:14px;padding:16px 18px}
+.mail .top{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.mail h3{margin:0;font-size:18px;font-weight:800;flex:1 1 220px}
+.mail .ms{color:var(--dim);font-size:14px;margin:6px 0 0}
+.mail .err{color:var(--red);font-weight:600}
+.tog{display:flex;gap:8px;align-items:center;font-weight:600;font-size:14px;cursor:pointer}.tog input{width:20px;min-height:20px;height:20px;accent-color:var(--ink)}
+.sug{display:grid;gap:10px;margin-top:12px}
+.sg{border:2px solid var(--ink);border-radius:12px;padding:14px 16px;display:grid;gap:6px;background:var(--bg)}
+.sg .h{font-size:13px;font-weight:700;color:var(--dim)}
+.sg .nm{font-size:20px;font-weight:800;line-height:1.2}
+.sg .pr{font-weight:700}
+.sg .ev{font-size:14px;color:var(--dim);border-left:3px solid var(--y);padding-left:8px;overflow-wrap:anywhere}
+.sg .src{font-size:13px;color:var(--dim);overflow-wrap:anywhere}
+.sg .acts{justify-content:flex-start;margin-top:4px}
+.app{position:sticky;top:0;z-index:5;background:#2b2f6b;color:#fff;padding:calc(10px + env(safe-area-inset-top)) max(5vw,16px) 10px}
+.app .in{max-width:1240px;margin:0 auto;display:flex;align-items:center;gap:12px}
+.app img{width:40px;height:40px;border-radius:10px;flex:none}
+.app b{font-size:22px;font-weight:800;flex:1}
+.acct{display:flex;align-items:center;gap:8px;font-size:14px;min-width:0}
+.acct span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:28vw;opacity:.85}
+.acct button{min-height:36px;padding:0 12px;border-radius:9px;border:1px solid #ffffff55;background:transparent;color:#fff;font:700 14px Manrope,sans-serif;cursor:pointer}
+#login{position:fixed;inset:0;z-index:20;background:#2b2f6b;color:#fff;display:grid;place-items:center;padding:24px;overflow:auto}
+#login[hidden]{display:none}
+#login .box{max-width:420px;text-align:center;display:grid;gap:14px;justify-items:center}
+#login img{width:120px;height:120px;border-radius:28px;box-shadow:0 14px 40px #0006}
+#login h1{color:#fff;font-size:44px;margin:6px 0 0}
+#login p{margin:0;color:#d9dcf5}
+.gbtn{min-height:52px;padding:0 22px;border-radius:12px;border:0;background:#fff;color:#1f1f1f;font:700 17px Manrope,sans-serif;cursor:pointer;display:flex;align-items:center;gap:10px}
+.gbtn:focus-visible,.lnk:focus-visible,.acct button:focus-visible{outline:3px solid #ffd84a;outline-offset:2px}
+.lnk{background:none;border:0;color:#d9dcf5;text-decoration:underline;font:600 15px Manrope,sans-serif;cursor:pointer;min-height:44px}
+#login .err{color:#ffb4a8;font-weight:700}
+#login small{color:#aab0e0;font-size:13px;max-width:360px}
+.foot{color:var(--dim);font-size:14px;border-top:1px solid var(--line)}
+#toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 14px;border-radius:12px;display:flex;gap:12px;align-items:center;z-index:9;box-shadow:0 10px 30px #0004;font-weight:600}
+#toast[hidden]{display:none}
+#toast button{background:var(--y);color:var(--yink);border:0;border-radius:8px;min-height:36px;padding:0 12px;font:700 14px Manrope;cursor:pointer}
+.status{font-size:13px;color:var(--dim)}
+.scroll{overflow-x:auto}
+@media(max-width:900px){.hero,.two{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--dim);font-size:13px}.stack td:empty{display:none}.stack td.n{text-align:start}.acts{justify-content:flex-start}.cat{grid-template-columns:7em minmax(0,1fr) auto}.kpis b{font-size:18px}}
+</style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script></head>
+<body>
+<div id="login"><div class="box">
+  <img src="favicon.svg" alt="">
+  <h1>Pengeblikk</h1>
+  <p>Holder øye med abonnementene dine, så ingenting fornyes uten at du vet det.</p>
+  <button class="gbtn" id="gIn"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="9" fill="none" stroke="#2b2f6b" stroke-width="2.4"/><path d="M10 10h8" stroke="#2b2f6b" stroke-width="2.4"/></svg>Logg inn med Google</button>
+  <p class="err" id="lErr" hidden></p>
+  <button class="lnk" id="demo">Prøv uten innlogging</button>
+  <small>Du kan bruke en annen Google-konto enn den du bruker andre steder. Abonnementene lagres i en skjult mappe i din egen Google Drive – ingen andre ser dem.</small>
+</div></div>
+<header class="app"><div class="in"><img src="favicon.svg" alt=""><b>Pengeblikk</b><div class="acct" id="acct"></div></div></header>
+<section class="band"><div class="wrap">
+  <h1>Abonnementene dine</h1>
+  <p class="sub">Alt du betaler fast for, samlet på ett sted. <span class="status" id="st">Laster …</span></p>
+  <div class="hero">
+    <div class="key">
+      <div><div class="lbl">Du betaler totalt</div><div class="big" id="yr">0 kr</div><div class="lbl">i året</div></div>
+      <div class="mo" id="mo">= 0 kr i måneden</div>
+      <div class="kpis"><div><b id="kAct">0</b><span>aktive</span></div><div><b id="kSoon">0</b><span>trekk neste 7 dager</span></div><div><b id="kSave">0 kr</b><span>i året på lite brukte</span></div></div>
+    </div>
+    <div class="fig" id="fig"><div class="fighead">Kommende trekk <span style="color:var(--dim);font-weight:500">– neste 60 dager, høyde = pris</span></div><div class="plot"><svg id="tl" role="img" aria-label="Tidslinje over kommende trekk"></svg></div><div class="up" id="up"></div></div>
+  </div>
+  <div class="alerts" id="alerts"></div>
+  <div class="mail" id="mail">
+    <div class="top"><h3>Nye abonnementer fra e-posten</h3>
+      <label class="tog"><input type="checkbox" id="mAuto" checked> Sjekk automatisk når jeg åpner appen</label>
+      <button class="btn" id="mScan">Sjekk e-posten nå</button></div>
+    <p class="ms" id="mSt">Pengeblikk kan lese Gmail og finne kvitteringer for nye abonnementer og prøveperioder – litt som når passordappen spør om du vil lagre et nytt passord. Første gang spør Google om lov. Appen kan bare lese, aldri sende eller slette.</p>
+    <div class="sug" id="sug"></div>
+  </div>
+</div></section>
+
+<section class="band" style="padding-top:0"><div class="wrap">
+  <div class="bar"><h2 style="margin:0" class="grow">Abonnementer</h2>
+    <input class="grow" id="q" type="search" placeholder="Søk" aria-label="Søk i abonnementer" style="max-width:240px">
+    <select id="sort" aria-label="Sorter" style="width:auto"><option value="next">Neste trekk først</option><option value="cost">Dyrest først</option><option value="name">Navn A–Å</option></select>
+    <button class="btn" id="addB">+ Legg til</button></div>
+  <form class="form" id="form" hidden autocomplete="off">
+    <div class="chips" id="chips" aria-label="Hurtigvalg"></div>
+    <div class="grid">
+      <label>Navn<input id="fName" required maxlength="60"></label>
+      <label>Pris (kr)<input id="fPrice" type="number" min="0" step="0.01" inputmode="decimal" required></label>
+      <label>Trekkes hver<select id="fInt"><option value="m">måned</option><option value="y">år</option><option value="q">kvartal</option><option value="h">halvår</option><option value="w">uke</option></select></label>
+      <label>Neste trekk<input id="fNext" type="date" required></label>
+      <label>Status<select id="fStat"><option value="aktiv">Aktiv</option><option value="trial">Gratis prøveperiode</option></select></label>
+      <label>Kategori<select id="fCat"></select></label>
+      <label>Hvor mye bruker du det?<select id="fUse"><option value="ofte">Ofte</option><option value="avogtil">Av og til</option><option value="sjelden">Sjelden / aldri</option><option value="">Vet ikke</option></select></label>
+      <label>Lenke til oppsigelse (valgfritt)<input id="fLink" type="url" placeholder="https://"></label>
+    </div>
+    <label style="margin-top:12px">Notat (valgfritt)<input id="fNote" maxlength="200" placeholder="F.eks. betales med Visa, delt med søster"></label>
+    <p class="hint" id="fHint">Ved prøveperiode: sett «Neste trekk» til dagen den blir betalt, og prisen til det du betaler etterpå.</p>
+    <div class="bar" style="margin:14px 0 0"><button class="btn" id="fSave" type="submit">Lagre</button><button class="btn ghost" type="button" id="fCancel">Avbryt</button></div>
+  </form>
+  <div id="list"></div>
+  <div class="saved" id="saved" hidden></div>
+</div></section>
+
+<section class="band" style="background:var(--soft)"><div class="wrap two">
+  <div><h2>Hva koster mest?</h2><div id="cats"></div><p class="hint">Per år, bare aktive abonnementer og prøveperioder.</p></div>
+  <div><h2>Finn glemte abonnementer</h2>
+    <ul class="check" id="check"></ul>
+    <p class="hint"><span id="chkN">0</span> av 7 steder sjekket. Fant du noe? Legg det inn med «+ Legg til».</p></div>
+</div></section>
+
+<section class="band foot"><div class="wrap">
+  <p style="margin:0 0 8px">Appen sender ikke varsler av seg selv. Bruk <b>Kalender</b>-knappen ved et abonnement for å få en påminnelse på telefonen 3 dager før trekket.</p>
+  <p style="margin:0 0 8px">E-postsjekken skjer på din egen enhet: Pengeblikk henter e-poster som ligner kvitteringer direkte fra Gmail og finner navn, pris og dato selv. Ingenting sendes til andre servere.</p>
+  <details style="margin:0 0 10px"><summary style="cursor:pointer;font-weight:700;color:var(--ink);min-height:44px;display:flex;align-items:center">Installer Pengeblikk på mobilen</summary>
+   <p style="margin:4px 0"><button class="btn sm" id="inst" hidden>Installer appen</button></p>
+   <p style="margin:4px 0"><b>iPhone (Safari):</b> trykk Del-knappen → «Legg til på Hjem-skjerm».<br><b>Android (Chrome):</b> trykk ⋮ → «Installer app» eller «Legg til på startskjermen».</p>
+   <p style="margin:4px 0">Da får du ugla som ikon blant appene dine, og Pengeblikk åpnes uten nettleserlinja.</p></details>
+  <p style="margin:0" id="where">Abonnementene lagres i en skjult mappe i din egen Google Drive.</p>
+</div></section>
+<script src="config.js"></script>
+<div id="toast" hidden><span id="toastT"></span><button id="toastU">Angre</button></div>
+<script>
+{
+const $=id=>document.getElementById(id);
+const svg=$('tl');
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const kr=n=>new Intl.NumberFormat('nb-NO',{maximumFractionDigits:n<100&&n%1?2:0}).format(n)+' kr';
+const PER={m:12,y:1,q:4,h:2,w:52},INTN={m:'måned',y:'år',q:'kvartal',h:'halvår',w:'uke'};
+const CATS=['Strømming og TV','Musikk og lydbøker','Spill','Programvare og sky','Mobil og internett','Trening','Aviser og blader','Mat og levering','Forsikring','Annet'];
+const PRESETS=[['Netflix',0],['Viaplay',0],['Max',0],['Disney+',0],['TV 2 Play',0],['Spotify',1],['Storytel',1],['YouTube Premium',0],['Xbox Game Pass',2],['PlayStation Plus',2],['iCloud+',3],['Google One',3],['Microsoft 365',3],['Mobilabonnement',4],['Treningssenter',5],['Avis',6]];
+const CHECK=[['Bankutskriften','Se gjennom de siste 3 månedene og let etter beløp som går igjen.'],['App Store / Google Play','På mobilen: Innstillinger → ditt navn → Abonnementer (iPhone), eller Play Butikk → Betalinger og abonnementer.'],['Vipps','Under «Faste betalinger» og «Avtaler» ligger trekk du har godkjent.'],['E-posten','Søk etter «kvittering», «fornyes», «abonnement» og «prøveperiode».'],['Kortet ditt','Sjekk «faste trekk» eller «lagrede kort» i nettbanken – noen tjenester trekker direkte.'],['Spillkonsoll og TV','PlayStation, Xbox, Nintendo og smart-TV har egne abonnementsoversikter.'],['Telefonregningen','Noen tjenester faktureres via mobilregningen (f.eks. innholdstjenester).']];
+let meta={auto:true,last:null,seen:[],sug:[],dis:[]},scanning=false,chk={};
+let pendingSug=null,subs=[],ready=false,edit=null,undo=null,toastTimer=0;
+const today=()=>{const d=new Date();d.setHours(0,0,0,0);return d};
+const pd=s=>{const [y,m,d]=String(s).split('-').map(Number);return new Date(y,(m||1)-1,d||1)};
+const ds=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+function step(d,i,k){const n=new Date(d);if(i==='w')n.setDate(n.getDate()+7*k);else{const mo={m:1,q:3,h:6,y:12}[i]*k,day=n.getDate();n.setDate(1);n.setMonth(n.getMonth()+mo);n.setDate(Math.min(day,new Date(n.getFullYear(),n.getMonth()+1,0).getDate()))}return n}
+function nextDate(s){let d=pd(s.next);if(s.status==='trial')return d;const t=today();let g=0;while(d<t&&g++<600)d=step(d,s.interval,1);return d}
+const days=d=>Math.round((d-today())/864e5);
+const yearly=s=>(+s.price||0)*PER[s.interval];
+const active=()=>subs.filter(s=>s.status!=='sagtopp');
+const when=n=>n===0?'i dag':n===1?'i morgen':n<0?'for '+(-n)+' dager siden':'om '+n+' dager';
+const fmtD=d=>d.toLocaleDateString('nb-NO',{day:'numeric',month:'short'});
+/* ---------- Google-innlogging og lagring ---------- */
+const CFG=window.PENGEBLIKK_CONFIG||{};
+const BASE='openid email profile https://www.googleapis.com/auth/drive.appdata',GMAIL='https://www.googleapis.com/auth/gmail.readonly';
+const REDIRECT=location.origin+location.pathname.replace(/index\.html$/,'');
+let auth=null,user=null,mode=null,fileId=null,saveT=0,updated='';
+const LS=(k,v)=>{try{if(v===undefined)return JSON.parse(localStorage.getItem(k)||'null');if(v===null)localStorage.removeItem(k);else localStorage.setItem(k,JSON.stringify(v))}catch(e){return null}};
+const st=t=>{$('st').textContent=t};
+function showLogin(err){$('login').hidden=false;$('lErr').hidden=!err;$('lErr').textContent=err||''}
+function startLogin(extra,silent){
+ if(!CFG.clientId){showLogin('Appen mangler Google-nøkkelen (clientId i config.js). Se README.');return}
+ const state=Math.random().toString(36).slice(2)+Date.now().toString(36);LS('pb-state',state);
+ const q=new URLSearchParams({client_id:CFG.clientId,redirect_uri:REDIRECT,response_type:'token',scope:BASE+(extra?' '+extra:''),include_granted_scopes:'true',state});
+ const hint=LS('pb-hint');if(hint)q.set('login_hint',hint);
+ if(silent)q.set('prompt','none');else if(!hint)q.set('prompt','select_account');
+ location.assign('https://accounts.google.com/o/oauth2/v2/auth?'+q)}
+function readRedirect(){
+ const h0=location.hash;if(!/access_token=|error=/.test(h0))return null;
+ const h=new URLSearchParams(h0.slice(1));history.replaceState(null,'',location.pathname+location.search);
+ const state=LS('pb-state');LS('pb-state',null);
+ if(!state||h.get('state')!==state)return{error:'state'};
+ if(h.get('error'))return{error:h.get('error')};
+ return{token:h.get('access_token'),exp:Date.now()+((+h.get('expires_in'))||3600)*1000-60000,scope:h.get('scope')||''}}
+const live=()=>auth&&Date.now()<auth.exp;
+const hasGmail=()=>!!auth&&auth.scope.split(' ').includes(GMAIL);
+async function gapi(url,opt={}){
+ if(!live())throw{code:'expired'};
+ let r;try{r=await fetch(url,Object.assign({},opt,{headers:Object.assign({Authorization:'Bearer '+auth.token},opt.headers||{})}))}catch(e){throw{code:'offline'}}
+ if(r.status===401)throw{code:'expired'};if(r.status===403)throw{code:'forbidden'};if(r.status===429)throw{code:'busy'};if(!r.ok)throw{code:'http',status:r.status};
+ const ct=r.headers.get('content-type')||'';return ct.includes('json')?r.json():r.text()}
+const key=()=>'pb-data-'+(mode==='demo'?'demo':(user&&user.sub)||'x');
+function snapshot(){return{v:1,updated,subs,meta:{auto:meta.auto,last:meta.last,seen:meta.seen.slice(-500),dis:meta.dis.slice(-300),sug:meta.sug.slice(0,20)},chk}}
+function applyState(d){d=d||{};subs=Array.isArray(d.subs)?d.subs:[];meta=Object.assign({auto:true,last:null,seen:[],sug:[],dis:[]},d.meta||{});chk=d.chk||{};updated=d.updated||'';$('mAuto').checked=meta.auto;renderChk();renderSug();render()}
+async function driveLoad(){
+ const l=await gapi('https://www.googleapis.com/drive/v3/files?spaces=appDataFolder&orderBy=modifiedTime%20desc&fields=files(id,modifiedTime)&q='+encodeURIComponent("name='pengeblikk.json'"));
+ const f=(l.files||[])[0];if(!f)return null;fileId=f.id;
+ const d=await gapi('https://www.googleapis.com/drive/v3/files/'+f.id+'?alt=media');
+ if(typeof d==='string'){try{return JSON.parse(d)}catch(e){return null}}return d}
+async function driveSave(){
+ const body=JSON.stringify(snapshot());
+ if(fileId){await gapi('https://www.googleapis.com/upload/drive/v3/files/'+fileId+'?uploadType=media',{method:'PATCH',headers:{'Content-Type':'application/json'},body});return}
+ const bd='pb'+Date.now(),mp=`--${bd}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify({name:'pengeblikk.json',parents:['appDataFolder']})}\r\n--${bd}\r\nContent-Type: application/json\r\n\r\n${body}\r\n--${bd}--`;
+ const r=await gapi('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id',{method:'POST',headers:{'Content-Type':'multipart/related; boundary='+bd},body:mp});fileId=r.id}
+function persistAll(){updated=new Date().toISOString();LS(key(),snapshot());if(mode!=='google')return;clearTimeout(saveT);
+ saveT=setTimeout(flush,800)}
+let saving=null,again=false;
+function flush(){if(saving){again=true;return}
+ saving=driveSave().then(()=>st('')).catch(e=>st(e.code==='offline'?'Uten nett – lagres i Google Drive når du er på nett igjen.':e.code==='expired'?'Innloggingen har gått ut. Åpne appen på nytt for å lagre i Google Drive.':'Kunne ikke lagre i Google Drive – lagret på denne enheten.'))
+  .finally(()=>{saving=null;if(again){again=false;flush()}})}
+addEventListener('online',()=>{if(mode==='google'&&live())flush()});
+function persist(){persistAll()}
+function showAccount(){const a=$('acct');
+ if(mode==='demo'){a.innerHTML='<span>Uten innlogging</span><button id="aBtn">Logg inn</button>';$('aBtn').onclick=()=>{LS('pb-mode',null);startLogin('',false)};return}
+ a.innerHTML=`<span>${esc(user?user.email:'')}</span><button id="aBtn">Logg ut</button>`;$('aBtn').onclick=logout}
+function logout(){const t=auth&&auth.token;if(t)fetch('https://oauth2.googleapis.com/revoke?token='+encodeURIComponent(t),{method:'POST',mode:'no-cors'}).catch(()=>{});
+ try{localStorage.removeItem(key())}catch(e){}for(const k of ['pb-auth','pb-hint','pb-user','pb-gmail','pb-mode'])LS(k,null);location.reload()}
+function setReady(how){ready=true;$('fSave').disabled=false;$('fSave').textContent='Lagre';
+ $('where').textContent=how==='google'?'Abonnementene lagres i en skjult mappe i din egen Google Drive, så du har dem på alle enhetene dine. Bare du ser dem.':'Uten innlogging lagres abonnementene bare på denne enheten. Logg inn med Google for å ha dem trygt lagret og på flere enheter.';
+ render();if(LS('pb-scan-after')){LS('pb-scan-after',null);scan(true)}else setTimeout(autoScan,400)}
+function startDemo(){mode='demo';LS('pb-mode','demo');$('login').hidden=true;showAccount();applyState(LS(key()));st('');setReady('demo')}
+async function boot(){
+ const rd=readRedirect();
+ if(rd&&rd.token){auth=rd;LS('pb-auth',auth);LS('pb-mode',null)}else{const a=LS('pb-auth');if(a&&Date.now()<a.exp)auth=a}
+ if(!auth&&LS('pb-mode')==='demo'){startDemo();return}
+ if(!auth){
+  let tried=false;try{tried=sessionStorage.getItem('pb-tried')==='1'}catch(e){}
+  if(LS('pb-hint')&&!rd&&!tried){try{sessionStorage.setItem('pb-tried','1')}catch(e){}$('login').hidden=false;$('lErr').hidden=true;startLogin(LS('pb-gmail')?GMAIL:'',true);return}
+  showLogin(rd&&rd.error&&!/access_denied|interaction_required|login_required|consent_required/.test(rd.error)?'Innloggingen ble ikke fullført. Prøv igjen.':'');return}
+ try{sessionStorage.removeItem('pb-tried')}catch(e){}
+ mode='google';$('login').hidden=true;
+ try{user=await gapi('https://www.googleapis.com/oauth2/v3/userinfo');LS('pb-hint',user.email);LS('pb-user',user)}catch(e){user=LS('pb-user')||{}}
+ if(hasGmail())LS('pb-gmail',true);
+ showAccount();const cached=LS(key());applyState(cached);st('Henter fra Google Drive …');
+ try{const d=await driveLoad();if(d&&(!cached||!cached.updated||(d.updated||'')>=cached.updated))applyState(d);else if(cached&&cached.updated)persistAll();st('')}
+ catch(e){st(e.code==='offline'?'Uten nett – viser lagret kopi.':'Kunne ikke hente fra Google Drive – viser lagret kopi.')}
+ setReady('google')}
+$('gIn').addEventListener('click',()=>{LS('pb-mode',null);startLogin(LS('pb-gmail')?GMAIL:'',false)});
+$('demo').addEventListener('click',startDemo);
+$('fSave').disabled=true;$('fSave').textContent='Laster …';
+/* ---------- skjema ---------- */
+$('fCat').innerHTML=CATS.map(c=>`<option>${c}</option>`).join('');
+$('chips').innerHTML=PRESETS.map((p,i)=>`<button type="button" class="chip" data-i="${i}">${p[0]}</button>`).join('');
+$('chips').addEventListener('click',e=>{const b=e.target.closest('.chip');if(!b)return;const p=PRESETS[b.dataset.i];$('fName').value=p[0];$('fCat').value=CATS[p[1]];$('fPrice').focus()});
+function openForm(s,asNew){edit=asNew?null:(s||null);const f=$('form');f.hidden=false;$('chips').hidden=!!s;pendingSug=asNew&&s&&s.sugId||null;
+ $('fName').value=s?s.name:'';$('fPrice').value=s?s.price:'';$('fInt').value=s?s.interval:'m';$('fNext').value=s?s.next:ds(step(today(),'m',1));
+ $('fStat').value=s&&s.status==='trial'?'trial':'aktiv';$('fCat').value=s?s.cat:CATS[0];$('fUse').value=s?s.use||'':'ofte';$('fLink').value=s?s.link||'':'';$('fNote').value=s?s.note||'':'';
+ $('addB').hidden=true;f.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth',block:'start'});setTimeout(()=>$(s?'fPrice':'fName').focus(),50)}
+function closeForm(){$('form').hidden=true;$('addB').hidden=false;edit=null;pendingSug=null}
+$('addB').addEventListener('click',()=>openForm());$('fCancel').addEventListener('click',closeForm);
+$('form').addEventListener('submit',e=>{e.preventDefault();if(!ready)return;
+ const link=$('fLink').value.trim();
+ const s=Object.assign(edit?Object.assign({},edit):{id:'s'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),created:ds(today())},{
+  name:$('fName').value.trim().slice(0,60),price:Math.max(0,+$('fPrice').value||0),interval:$('fInt').value,next:$('fNext').value,status:$('fStat').value,cat:$('fCat').value,use:$('fUse').value,link:/^https:\/\//i.test(link)?link:'',note:$('fNote').value.trim().slice(0,200)});
+ if(!s.name||!s.next)return;
+ if(edit)subs=subs.map(x=>x.id===s.id?s:x);else subs.push(s);
+ delete s.sugId;persist(s);if(pendingSug)dropSug(pendingSug);const was=edit;closeForm();render();toast((was?'Endret ':'La til ')+s.name)});
+/* ---------- handlinger ---------- */
+$('list').addEventListener('click',e=>{const b=e.target.closest('button[data-a]');if(!b)return;const s=subs.find(x=>x.id===b.dataset.id);if(!s)return;const a=b.dataset.a;
+ if(a==='edit')openForm(s);
+ if(a==='cal')calendar([s]);
+ if(a==='stop'){const before=Object.assign({},s);s.status='sagtopp';s.cancelled=ds(today());persist(s);render();toast(s.name+' er markert som sagt opp',()=>{Object.assign(s,before);delete s.cancelled;if(before.cancelled)s.cancelled=before.cancelled;persist(s);render()})}
+ if(a==='del'){subs=subs.filter(x=>x!==s);persist(s,true);render();toast(s.name+' er slettet',()=>{subs.push(s);persist(s);render()})}});
+$('saved').addEventListener('click',e=>{const b=e.target.closest('button[data-a]');if(!b)return;const s=subs.find(x=>x.id===b.dataset.id);if(!s)return;
+ if(b.dataset.a==='back'){s.status='aktiv';delete s.cancelled;persist(s);render();toast(s.name+' er aktiv igjen')}
+ if(b.dataset.a==='del'){subs=subs.filter(x=>x!==s);persist(s,true);render();toast(s.name+' er slettet',()=>{subs.push(s);persist(s);render()})}});
+$('alerts').addEventListener('click',e=>{const b=e.target.closest('button[data-a]');if(!b)return;const s=subs.find(x=>x.id===b.dataset.id);if(s&&b.dataset.a==='cal')calendar([s])});
+function toast(t,fn){$('toastT').textContent=t;$('toastU').hidden=!fn;undo=fn||null;$('toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>{$('toast').hidden=true;undo=null},6000)}
+$('toastU').addEventListener('click',()=>{if(undo)undo();undo=null;$('toast').hidden=true});
+$('q').addEventListener('input',render);$('sort').addEventListener('change',render);
+/* ---------- kalender (.ics) ---------- */
+async function calendar(list){
+ const icsEsc=s=>String(s).replace(/[\\;,]/g,m=>'\\'+m).replace(/\n/g,' ');
+ const rr={m:'FREQ=MONTHLY',y:'FREQ=YEARLY',q:'FREQ=MONTHLY;INTERVAL=3',h:'FREQ=MONTHLY;INTERVAL=6',w:'FREQ=WEEKLY'};
+ const L=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Pengeblikk//NO','CALSCALE:GREGORIAN'];
+ const stamp=new Date().toISOString().replace(/[-:]/g,'').slice(0,15)+'Z';
+ for(const s of list){const d=nextDate(s),d2=step(d,'w',0);d2.setDate(d.getDate()+1);const tr=s.status==='trial';
+  L.push('BEGIN:VEVENT','UID:'+s.id+'@pengeblikk','DTSTAMP:'+stamp,'DTSTART;VALUE=DATE:'+ds(d).replace(/-/g,''),'DTEND;VALUE=DATE:'+ds(d2).replace(/-/g,''),
+   'SUMMARY:'+icsEsc((tr?'Prøveperiode slutter: ':'Trekk: ')+s.name+' '+kr(s.price)),'DESCRIPTION:'+icsEsc((tr?'Gratisperioden går over til betalt. ':'')+'Vil du fortsatt ha '+s.name+'? Si opp før denne dagen hvis ikke.'+(s.link?' '+s.link:'')));
+  if(!tr)L.push('RRULE:'+rr[s.interval]);
+  L.push('BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:'+icsEsc(s.name+' trekkes om 3 dager'),'TRIGGER:-P3D','END:VALARM','END:VEVENT')}
+ L.push('END:VCALENDAR');const data=L.join('\r\n');
+ const name=(list.length===1?list[0].name.replace(/[^\wæøåÆØÅ-]+/g,'-'):'abonnementer')+'.ics';
+ const url=URL.createObjectURL(new Blob([data],{type:'text/calendar'})),a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),4000);toast('Åpne filen for å legge påminnelsen i kalenderen')}
+/* ---------- e-postsjekk ---------- */
+let metaT=0;
+function saveMeta(){persistAll()}
+$('mAuto').checked=meta.auto;$('mAuto').addEventListener('change',()=>{meta.auto=$('mAuto').checked;saveMeta()});
+const mst=(t,err)=>{$('mSt').textContent=t;$('mSt').className='ms'+(err?' err':'')};
+function sinceTxt(){if(!meta.last)return'';const d=new Date(meta.last);return'Sist sjekket '+d.toLocaleDateString('nb-NO',{day:'numeric',month:'short'})+' kl. '+d.toLocaleTimeString('nb-NO',{hour:'2-digit',minute:'2-digit'})+'.'}
+function autoScan(){if(mode==='google'&&hasGmail()&&meta.auto&&(!meta.last||Date.now()-new Date(meta.last)>6*36e5))scan(false);else if(meta.last)mst(sinceTxt()+(meta.sug.length?'':' Ingen nye forslag.'))}
+function gd(d){return d.getFullYear()+'/'+String(d.getMonth()+1).padStart(2,'0')+'/'+String(d.getDate()).padStart(2,'0')}
+const known=n=>{const a=String(n).toLowerCase().trim();return a.length>1&&subs.some(s=>{const b=s.name.toLowerCase();return b.includes(a)||a.includes(b)})};
+/* les Gmail-meldinger */
+function b64(x){x=x.replace(/-/g,'+').replace(/_/g,'/');const bin=atob(x),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);return new TextDecoder('utf-8').decode(u)}
+function findPart(p,type){if(!p)return null;if(p.mimeType===type&&p.body&&p.body.data)return p;for(const q of p.parts||[]){const r=findPart(q,type);if(r)return r}return null}
+function htmlText(h){const d=new DOMParser().parseFromString(h,'text/html');d.querySelectorAll('style,script,head').forEach(e=>e.remove());d.querySelectorAll('br,p,div,tr,li,h1,h2,h3,td').forEach(e=>e.append('\n'));return d.body?d.body.textContent:''}
+function msgOf(m){const H={};for(const h of (m.payload&&m.payload.headers)||[])H[h.name.toLowerCase()]=h.value;
+ let body='';try{const pl=findPart(m.payload,'text/plain'),ph=findPart(m.payload,'text/html');body=pl?b64(pl.body.data):ph?htmlText(b64(ph.body.data)):''}catch(e){}
+ if(!body)body=m.snippet||'';return{id:m.id,from:H.from||'',subject:H.subject||'',date:H.date||'',body:body.replace(/[ \t\u00a0\u2009\u202f]+/g,' ').replace(/\n\s*\n+/g,'\n').slice(0,8000)}}
+/* finn abonnement i teksten */
+const MONTHS={januar:0,jan:0,january:0,februar:1,feb:1,february:1,mars:2,mar:2,march:2,april:3,apr:3,mai:4,may:4,juni:5,jun:5,june:5,juli:6,jul:6,july:6,august:7,aug:7,september:8,sep:8,sept:8,oktober:9,okt:9,oct:9,october:9,november:10,nov:10,desember:11,des:11,dec:11,december:11};
+function datesIn(t){const out=[],now=today(),add=(y,m,d,i)=>{const x=new Date(y,m,d);if(!isNaN(x)&&x.getMonth()===m)out.push({d:x,i})};let r;
+ const re1=/(\d{1,2})\.?\s+(januar|februar|mars|april|mai|juni|juli|august|september|oktober|november|desember|jan|feb|mar|apr|jun|jul|aug|sept?|okt|oct|nov|des|dec|january|february|march|may|june|july|october|december)\.?,?\s+(20\d\d)/gi;while(r=re1.exec(t))add(+r[3],MONTHS[r[2].toLowerCase()],+r[1],r.index);
+ const re2=/(january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sept?|oct|nov|dec)\.?\s+(\d{1,2}),?\s+(20\d\d)/gi;while(r=re2.exec(t))add(+r[3],MONTHS[r[1].toLowerCase()],+r[2],r.index);
+ const re3=/\b(\d{1,2})\.(\d{1,2})\.(20\d\d)\b/g;while(r=re3.exec(t))add(+r[3],+r[2]-1,+r[1],r.index);
+ const re4=/\b(20\d\d)-(\d{2})-(\d{2})\b/g;while(r=re4.exec(t))add(+r[1],+r[2]-1,+r[3],r.index);
+ return out.filter(o=>o.d>=now&&o.d-now<400*864e5)}
+function num(x){x=x.replace(/[\s\u00a0\u202f']/g,'');if(/,\d{1,2}$/.test(x)&&!/\.\d{1,2}$/.test(x))x=x.replace(/\./g,'').replace(',','.');else x=x.replace(/,/g,'');const n=parseFloat(x);return isNaN(n)?null:n}
+function pricesIn(t){const out=[];let r;const N='(\\d{1,3}(?:[ .\\u00a0\\u202f]\\d{3})*(?:[.,]\\d{1,2})?|\\d+(?:[.,]\\d{1,2})?)';
+ const pats=[[new RegExp(N+'\\s?(?:kr\\b|nok\\b|,-)','gi'),'NOK',1],[new RegExp('(?:kr|nok)\\.?\\s?'+N,'gi'),'NOK',1],[new RegExp('(?:\\$|usd)\\s?'+N,'gi'),'USD',1],[new RegExp(N+'\\s?(?:usd|\\$)','gi'),'USD',1],[new RegExp('(?:€|eur)\\s?'+N,'gi'),'EUR',1],[new RegExp(N+'\\s?(?:€|eur\\b)','gi'),'EUR',1]];
+ for(const [re,cur,g] of pats)while(r=re.exec(t)){const n=num(r[g]);if(n&&n>0&&n<100000)out.push({n,cur,i:r.index,len:r[0].length})}return out.sort((a,b)=>a.i-b.i)}
+const IVRE={m:/(per|pr\.?|\/|hver|i)\s?(måned|mnd|mo|month)\b|månedlig|monthly|a month/i,y:/(per|pr\.?|\/|hvert|i)\s?(år|year|yr)\b|årlig|yearly|annual|a year/i,q:/kvartal|quarter/i,h:/halvår|half[- ]year|6 months|6 måneder/i,w:/(per|\/|hver|i)\s?(uke|week)\b|ukentlig|weekly/i};
+function ivNear(t){for(const k of ['m','y','q','h','w'])if(IVRE[k].test(t))return k;return null}
+function nameOf(from,subject,body){
+ const disp=(from.match(/^\s*"?([^"<]*?)"?\s*</)||[])[1]||'',dom=((from.match(/@([^>\s]+)/)||[])[1]||'').toLowerCase();
+ let n=disp.replace(/\b(no-?reply|noreply|team|support|kundeservice|kundesenter|billing|receipts?|kvittering|faktura|norge|norway|via|info|post|hei)\b/gi,'').replace(/\s+(as|asa|ab|inc|ltd|llc|gmbh)\.?$/i,'').replace(/[|·–-]+\s*$/,'').trim();
+ if(/^(apple|app store|google play|google)$/i.test(n)){const m=(subject+' '+body).match(/(?:abonnement|subscription|app)\s*[:\-]?\s*([A-ZÆØÅ][\w+ .&'’-]{1,30})/);if(m)n=m[1].trim()}
+ if(!n&&dom){const parts=dom.split('.');const b=parts.length>1?parts[parts.length-2]:parts[0];n=b.charAt(0).toUpperCase()+b.slice(1)}
+ return n.slice(0,40)}
+function parseMail(m){
+ const sub=m.subject,txt=sub+'\n'+m.body,low=txt.toLowerCase();
+ if(/(sagt opp|kansellert|avsluttet|cancell?ed|refund|refusjon|nyhetsbrev|newsletter|webinar|passord|password|verif|bekreft e-?post)/i.test(sub))return null;
+ if(/(abonnementet (ditt )?er (nå )?(sagt opp|avsluttet|kansellert)|your subscription (has been|was|is) cancell?ed)/i.test(low))return null;
+ const words=['abonnement','subscription','medlemskap','membership','fornyes','fornyelse','renew','recurring','prøveperiode','free trial','trial','månedlig','monthly','årlig','yearly','annual','per måned','per month','/mnd','plan'];
+ const hits=words.filter(w=>low.includes(w)).length;const trial=/(prøveperiode|gratis i \d|gratisperiode|free trial|trial period|your trial|prøv gratis|gratis prøve)/i.test(txt);
+ if(hits<2&&!(trial&&hits>=1))return null;
+ const ps=pricesIn(txt);let best=null,iv=null;
+ for(const p of ps){const near=txt.slice(Math.max(0,p.i-60),p.i+p.len+60);const k=ivNear(near);if(k){best=p;iv=k;break}}
+ if(!best)best=ps.find(p=>p.n>=5)||null;if(!iv)iv=ivNear(txt)||'m';
+ let next=null;const ds2=datesIn(txt);const kw=/(fornyes|fornyelse|neste (trekk|betaling|faktura)|trekkes|belastes|renews?|next (payment|billing|charge)|charged on|billed on|slutter|ends|expires|utløper|starter|from|fra og med|deretter|after)/gi;
+ let k2;const kws=[];while(k2=kw.exec(txt))kws.push(k2.index);
+ for(const d of ds2){if(kws.some(i=>d.i>=i&&d.i-i<90)){next=d.d;break}}if(!next&&ds2.length)next=ds2[0].d;
+ const name=nameOf(m.from,sub,m.body);if(!name)return null;
+ let ev='';const at=best?best.i:trial?low.search(/prøveperiode|trial/):-1;if(at>=0){const a=Math.max(0,txt.lastIndexOf('\n',at)+1),b=txt.indexOf('\n',at);ev=txt.slice(a,b<0?a+140:Math.min(b,a+140)).trim()}
+ return{sugId:'g'+m.id,name,price:best?best.n:null,currency:best?best.cur:'NOK',interval:iv,next:next?ds(next):null,trial,evidence:(ev||sub).slice(0,140),from:m.from.replace(/<.*>/,'').replace(/"/g,'').trim().slice(0,80)||m.from.slice(0,80),subject:sub.slice(0,120),guessed:!(best&&hits>=2)}}
+function mailErr(e){const c=e&&e.code;
+ if(c==='expired')return'Innloggingen har gått ut. Trykk «Sjekk e-posten nå» for å logge inn igjen.';
+ if(c==='forbidden')return'Google ga ikke tilgang til e-posten. Trykk «Sjekk e-posten nå» og godta tilgang til Gmail.';
+ if(c==='offline')return'Du er ikke på nett. Prøv igjen når du har dekning.';
+ if(c==='busy')return'Gmail er opptatt akkurat nå. Prøv igjen om litt.';
+ return'Kunne ikke sjekke e-posten akkurat nå.'}
+async function scan(manual){
+ if(scanning)return;
+ if(mode!=='google'){mst('Logg inn med Google for å bruke e-postsjekken.',true);return}
+ if(!hasGmail()||!live()){if(manual){LS('pb-gmail',true);LS('pb-scan-after',true);startLogin(GMAIL,false)}else mst('Trykk «Sjekk e-posten nå» for å gi Pengeblikk lov til å lese Gmail.');return}
+ scanning=true;$('mScan').disabled=true;mst('Sjekker e-posten …');
+ try{
+  const since=meta.last?new Date(new Date(meta.last)-3*864e5):new Date(Date.now()-120*864e5);
+  const q=`after:${gd(since)} {abonnement subscription prøveperiode "free trial" "gratis prøveperiode" medlemskap membership fornyes fornyelse renews renewal "your plan" "din plan" kvittering receipt} -in:sent -category:promotions`;
+  const l=await gapi('https://gmail.googleapis.com/gmail/v1/users/me/messages?maxResults=50&q='+encodeURIComponent(q));
+  const ids=(l.messages||[]).map(x=>x.id).filter(id=>!meta.seen.includes(id)).slice(0,30);
+  if(!ids.length){meta.last=new Date().toISOString();saveMeta();mst(sinceTxt()+' Ingen nye abonnementer funnet.');return}
+  const msgs=[];let done=0;
+  await Promise.all([0,1,2,3,4].map(async k=>{for(let i=k;i<ids.length;i+=5){try{msgs.push(msgOf(await gapi('https://gmail.googleapis.com/gmail/v1/users/me/messages/'+ids[i]+'?format=full')))}catch(e){if(e.code==='expired'||e.code==='offline')throw e}mst('Leser e-post '+(++done)+' av '+ids.length+' …')}}));
+  let added=0;
+  for(const m of msgs){const x=parseMail(m);if(!x||known(x.name)||meta.dis.includes(x.sugId)||meta.sug.some(y=>y.sugId===x.sugId||y.name.toLowerCase()===x.name.toLowerCase()))continue;meta.sug.unshift(x);added++}
+  meta.seen=[...new Set([...meta.seen,...ids])].slice(-500);meta.last=new Date().toISOString();meta.sug=meta.sug.slice(0,20);saveMeta();renderSug();
+  mst(sinceTxt()+(added?` Fant ${added} mulig${added>1?'e':''} nye abonnement${added>1?'er':''} – se under.`:' Ingen nye abonnementer funnet.'));
+  if(added&&!manual)toast(`Fant ${added} mulig${added>1?'e':''} nye abonnement${added>1?'er':''} i e-posten`);
+ }catch(e){mst(mailErr(e),true)}
+ finally{scanning=false;$('mScan').disabled=false}}
+$('mScan').addEventListener('click',()=>scan(true));
+function sugToSub(x){const d=new Date(today());d.setMonth(d.getMonth()+1);
+ return{name:x.name,price:x.price??'',interval:x.interval,next:x.next||ds(x.trial?step(today(),'w',1):d),status:x.trial?'trial':'aktiv',cat:CATS[CATS.length-1],use:'',link:'',note:(x.currency&&x.currency!=='NOK'?'Pris i '+x.currency+'. ':'')+'Funnet i e-post',sugId:x.sugId}}
+function dropSug(id,dismiss){meta.sug=meta.sug.filter(x=>x.sugId!==id);if(dismiss)meta.dis.push(id);saveMeta();renderSug()}
+function renderSug(){
+ $('sug').innerHTML=meta.sug.map(x=>`<div class="sg" data-id="${esc(x.sugId)}"><span class="h">${x.trial?'Ny prøveperiode funnet i e-posten':'Nytt abonnement funnet i e-posten'}${x.guessed?' (usikker gjetning)':''}</span>
+  <span class="nm">${esc(x.name)}</span>
+  <span class="pr">${x.price!=null?esc(new Intl.NumberFormat('nb-NO').format(x.price))+' '+(x.currency==='NOK'?'kr':esc(x.currency))+' per '+INTN[x.interval]:'Fant ikke prisen'}${x.next?' · '+(x.trial?'prøveperioden slutter ':'neste trekk ')+esc(pd(x.next).toLocaleDateString('nb-NO',{day:'numeric',month:'long'})):''}</span>
+  ${x.evidence?`<span class="ev">«${esc(x.evidence)}»</span>`:''}<span class="src">Fra ${esc(x.from)} – ${esc(x.subject)}</span>
+  <div class="acts">${x.price!=null&&x.currency==='NOK'?'<button class="btn sm" data-s="save">Lagre</button>':''}<button class="btn sm ${x.price!=null&&x.currency==='NOK'?'ghost':''}" data-s="edit">${x.price!=null&&x.currency==='NOK'?'Se over og lagre':'Fyll inn og lagre'}</button><button class="btn sm ghost" data-s="no">Ikke et abonnement</button></div></div>`).join('')}
+$('sug').addEventListener('click',e=>{const b=e.target.closest('button[data-s]');if(!b)return;const id=b.closest('.sg').dataset.id,x=meta.sug.find(y=>y.sugId===id);if(!x)return;
+ if(b.dataset.s==='no'){dropSug(id,true);toast(x.name+' blir ikke foreslått igjen')}
+ if(b.dataset.s==='edit')openForm(sugToSub(x),true);
+ if(b.dataset.s==='save'){if(!ready)return;const s=Object.assign(sugToSub(x),{id:'s'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),created:ds(today())});delete s.sugId;subs.push(s);persist(s);dropSug(id);render();toast('La til '+s.name,()=>{subs=subs.filter(y=>y!==s);persist(s,true);meta.sug.unshift(x);saveMeta();renderSug();render()})}});
+/* ---------- tegning ---------- */
+function render(){
+ const act=active(),yr=act.reduce((a,s)=>a+yearly(s),0),soon=act.filter(s=>{const n=days(nextDate(s));return n>=0&&n<=7});
+ $('yr').textContent=kr(Math.round(yr));$('mo').textContent='= '+kr(Math.round(yr/12))+' i måneden';$('kAct').textContent=act.length;$('kSoon').textContent=soon.length;
+ $('kSave').textContent=kr(Math.round(act.filter(s=>s.use==='sjelden').reduce((a,s)=>a+yearly(s),0)));
+ // varsler
+ const al=act.map(s=>({s,n:days(nextDate(s))})).filter(o=>o.s.status==='trial'?o.n<=14:o.n<=7&&o.n>=0).sort((a,b)=>(b.s.status==='trial')-(a.s.status==='trial')||a.n-b.n);
+ $('alerts').innerHTML=al.map(({s,n})=>s.status==='trial'
+  ?`<div class="al trial"><span class="when">${n<0?'Utløpt':when(n)}</span><span class="t"><b>Prøveperioden for ${esc(s.name)} ${n<0?'er over':'slutter'}</b> – da trekkes ${kr(s.price)} per ${INTN[s.interval]}. Vil du ikke ha det, si opp før det.</span>${s.link?`<a class="btn sm ghost" href="${esc(s.link)}" target="_blank" rel="noopener">Si opp</a>`:''}<button class="btn sm ghost" data-a="cal" data-id="${esc(s.id)}">Kalender</button></div>`
+  :`<div class="al${n<=2?' hot':''}"><span class="when">${when(n)}</span><span class="t"><b>${esc(s.name)}</b> trekker ${kr(s.price)}${s.use==='sjelden'?' – og du skrev at du bruker det sjelden':''}.</span>${s.link?`<a class="btn sm ghost" href="${esc(s.link)}" target="_blank" rel="noopener">Si opp</a>`:''}</div>`).join('');
+ // liste
+ const q=$('q').value.trim().toLowerCase(),so=$('sort').value;
+ let rows=act.filter(s=>!q||(s.name+' '+s.cat+' '+(s.note||'')).toLowerCase().includes(q));
+ rows.sort(so==='cost'?(a,b)=>yearly(b)-yearly(a):so==='name'?(a,b)=>a.name.localeCompare(b.name,'nb'):(a,b)=>nextDate(a)-nextDate(b));
+ const useN={ofte:'Ofte',avogtil:'Av og til',sjelden:'Sjelden','':'Vet ikke'};
+ $('list').innerHTML=!act.length?`<div class="empty"><b style="color:var(--ink)">Ingen abonnementer ennå.</b><br>Trykk «+ Legg til» og begynn med det du vet om. Sjekklisten lenger ned hjelper deg å finne resten.</div>`
+  :!rows.length?`<div class="empty">Ingen treff på «${esc(q)}».</div>`
+  :`<table class="stack"><thead><tr><th>Navn</th><th class="n">Pris</th><th class="n">Per år</th><th>Neste trekk</th><th>Bruk</th><th></th></tr></thead><tbody>${rows.map(s=>{const d=nextDate(s),n=days(d);return `<tr>
+  <td class="nm"><b>${esc(s.name)}</b><small>${esc(s.cat)}${s.note?' · '+esc(s.note):''}</small></td>
+  <td class="n">${kr(+s.price)} / ${INTN[s.interval]}</td><td class="n"><b>${kr(Math.round(yearly(s)))}</b></td>
+  <td>${s.status==='trial'?'<span class="tag trial">Prøve</span> ':''}${fmtD(d)} <small style="color:var(--dim)">(${when(n)})</small></td>
+  <td><span class="tag ${s.use==='sjelden'?'sjelden':''}">${useN[s.use||'']}</span></td>
+  <td><div class="acts">${s.link?`<a class="btn sm ghost" href="${esc(s.link)}" target="_blank" rel="noopener">Si opp ↗</a>`:''}<button class="btn sm ghost" data-a="cal" data-id="${esc(s.id)}">Kalender</button><button class="btn sm ghost" data-a="edit" data-id="${esc(s.id)}">Endre</button><button class="btn sm ghost" data-a="stop" data-id="${esc(s.id)}">Sagt opp</button><button class="btn sm ghost" data-a="del" data-id="${esc(s.id)}" aria-label="Slett ${esc(s.name)}">Slett</button></div></td></tr>`}).join('')}</tbody></table>
+  ${act.length>1?'<p class="hint"><button class="btn sm ghost" id="calAll">Alle påminnelser i én kalenderfil</button></p>':''}`;
+ const ca=$('calAll');if(ca)ca.addEventListener('click',()=>calendar(active()));
+ // sagt opp
+ const off=subs.filter(s=>s.status==='sagtopp');$('saved').hidden=!off.length;
+ $('saved').innerHTML=off.length?`<h2>Sagt opp</h2><p style="margin:0 0 10px">Du sparer <span class="tot">${kr(Math.round(off.reduce((a,s)=>a+yearly(s),0)))}</span> i året på disse.</p>
+  <table class="stack"><thead><tr><th>Navn</th><th class="n">Spart per år</th><th>Sagt opp</th><th></th></tr></thead><tbody>${off.map(s=>`<tr><td class="nm"><b>${esc(s.name)}</b></td><td class="n">${kr(Math.round(yearly(s)))}</td><td>${s.cancelled?pd(s.cancelled).toLocaleDateString('nb-NO'):''}</td><td><div class="acts"><button class="btn sm ghost" data-a="back" data-id="${esc(s.id)}">Aktiv igjen</button><button class="btn sm ghost" data-a="del" data-id="${esc(s.id)}">Slett</button></div></td></tr>`).join('')}</tbody></table>`:'';
+ // kategorier
+ const cs={};for(const s of act)cs[s.cat]=(cs[s.cat]||0)+yearly(s);const cl=Object.entries(cs).sort((a,b)=>b[1]-a[1]),mx=cl.length?cl[0][1]:1;
+ $('cats').innerHTML=cl.length?cl.map(([c,v])=>`<div class="cat"><span>${esc(c)}</span><span class="tr"><i style="width:${Math.max(2,v/mx*100)}%"></i></span><span class="v">${kr(Math.round(v))}</span></div>`).join(''):'<p class="hint" style="margin:0">Fylles ut når du har lagt inn abonnementer.</p>';
+ drawTL();
+}
+/* ---------- tidslinje ---------- */
+function drawTL(){
+ const Wd=svg.clientWidth,Ht=svg.clientHeight;if(!Wd)return;const narrow=Wd<520,L=18,R=Wd-18,y0=Ht-26,span=60;
+ const ev=[];for(const s of active()){let d=nextDate(s),g=0;while(days(d)<=span&&g++<70){if(days(d)>=0)ev.push({s,d,n:days(d)});if(s.status==='trial')break;d=step(d,s.interval,1)}}
+ const x=n=>L+(R-L)*n/span;let out='';
+ out+=`<line x1="${L}" x2="${R}" y1="${y0}" y2="${y0}" stroke="currentColor" stroke-width="2"/>`;
+ for(let n=0;n<=span;n+=narrow?15:7){const d=new Date(today());d.setDate(d.getDate()+n);out+=`<line x1="${x(n)}" x2="${x(n)}" y1="${y0}" y2="${y0+6}" stroke="currentColor"/><text x="${x(n)}" y="${y0+22}" text-anchor="${n===0?'start':'middle'}" font-size="12" fill="currentColor" opacity=".65">${n===0?'I dag':fmtD(d)}</text>`}
+ const mxp=Math.max(1,...ev.map(e=>+e.s.price)),top=8,maxH=y0-top,byDay={};
+ ev.sort((a,b)=>a.n-b.n);
+ for(const e of ev){const k=e.n;const stack=byDay[k]||0;const h=Math.max(10,Math.sqrt(e.s.price/mxp)*maxH);const tr=e.s.status==='trial';
+  const cx=x(e.n)+stack*9,yt=y0-h-stack*4;byDay[k]=stack+1;
+  out+=`<g><title>${esc(e.s.name)}: ${kr(+e.s.price)}, ${fmtD(e.d)}</title><rect x="${cx-4}" y="${yt}" width="8" height="${y0-yt}" rx="4" fill="${tr?'#ffd84a':'currentColor'}" ${tr?'stroke="currentColor"':''} opacity="${tr?1:.85}"/></g>`}
+ $('up').innerHTML=ev.slice(0,narrow?4:5).map(e=>`<div><span class="d">${e.n===0?'I dag':fmtD(e.d)}</span><span>${e.s.status==='trial'?'<i title="Prøveperiode slutter"></i>':''}${esc(e.s.name)}</span><span>${kr(+e.s.price)}</span></div>`).join('')+(ev.length>(narrow?4:5)?`<div><span></span><span class="d" style="font-weight:500">+ ${ev.length-(narrow?4:5)} trekk til</span><span></span></div>`:'');
+ if(!ev.length)out+=`<text x="${(L+R)/2}" y="${y0-40}" text-anchor="middle" font-size="15" fill="currentColor" opacity=".6">Ingen trekk de neste 60 dagene</text>`;
+ svg.innerHTML=out;
+}
+const ro=new ResizeObserver(drawTL);ro.observe(svg);
+/* ---------- sjekkliste ---------- */
+function renderChk(){$('check').innerHTML=CHECK.map((c,i)=>`<li><label><input type="checkbox" data-i="${i}" ${chk[i]?'checked':''}><span><b>${c[0]}</b> – ${c[1]}</span></label></li>`).join('');$('chkN').textContent=Object.values(chk).filter(Boolean).length}
+$('check').addEventListener('change',e=>{chk[e.target.dataset.i]=e.target.checked;$('chkN').textContent=Object.values(chk).filter(Boolean).length;persistAll()});
+/* ---------- installering og offline ---------- */
+let instEv=null;addEventListener('beforeinstallprompt',e=>{e.preventDefault();instEv=e;$('inst').hidden=false});
+$('inst').addEventListener('click',async()=>{if(!instEv)return;instEv.prompt();try{await instEv.userChoice}catch(e){}instEv=null;$('inst').hidden=true});
+if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+renderChk();render();boot();
+}
+</script>
+</body>
+</html>
