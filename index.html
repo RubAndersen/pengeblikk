@@ -189,6 +189,7 @@ input::placeholder{color:#7c82b8}
    <p>Pengeblikk kan lese Gmail og finne kvitteringer for nye abonnementer og prøveperioder – litt som når passordappen spør om du vil lagre et nytt passord.</p>
    <p class="ms" id="mSt">Første gang spør Google om lov. Appen kan bare lese, aldri sende eller slette.</p>
    <button class="btn wide" id="mScan" style="margin-top:14px">Sjekk e-posten nå</button>
+   <button class="btn ghost wide sm" id="mDeep" style="margin-top:8px">Søk gjennom hele siste år på nytt</button>
    <label class="tog"><span>Sjekk automatisk når jeg åpner appen</span><input type="checkbox" id="mAuto" checked></label>
   </div>
   <div id="acctW" hidden><h2>E-postkontoer som sjekkes</h2><div class="group" id="accts"></div>
@@ -263,7 +264,7 @@ const AVC=['#ff7a3d','#3b8cf0','#1db954','#a05cf0','#e8467c','#14a8a8','#d6a400'
 const avColor=n=>{const k=String(n).toLowerCase().trim();if(BRAND[k])return BRAND[k];for(const b in BRAND)if(k.startsWith(b))return BRAND[b];let h=0;for(const c of k)h=(h*31+c.charCodeAt(0))|0;return AVC[Math.abs(h)%AVC.length]};
 const av=n=>`<span class="av" style="background:${avColor(n)}" aria-hidden="true">${esc((String(n).trim()[0]||'?').toUpperCase())}</span>`;
 const CHECK=[['Bankutskriften','Se gjennom de siste 3 månedene og let etter beløp som går igjen.'],['App Store / Google Play','På mobilen: Innstillinger → ditt navn → Abonnementer (iPhone), eller Play Butikk → Betalinger og abonnementer.'],['Vipps','Under «Faste betalinger» og «Avtaler» ligger trekk du har godkjent.'],['E-posten','Søk etter «kvittering», «fornyes», «abonnement» og «prøveperiode».'],['Kortet ditt','Sjekk «faste trekk» eller «lagrede kort» i nettbanken – noen tjenester trekker direkte.'],['Spillkonsoll og TV','PlayStation, Xbox, Nintendo og smart-TV har egne abonnementsoversikter.'],['Telefonregningen','Noen tjenester faktureres via mobilregningen (f.eks. innholdstjenester).']];
-let meta={auto:true,last:null,seen:[],sug:[],dis:[],accts:[],lastBy:{}},scanning=false,chk={};
+let meta={auto:true,last:null,seen:[],sug:[],dis:[],accts:[],lastBy:{},rec:{},disName:[],pv:2},scanning=false,chk={};
 let pendingSug=null,subs=[],ready=false,edit=null,undo=null,toastTimer=0,per='m',detId=null;
 const today=()=>{const d=new Date();d.setHours(0,0,0,0);return d};
 const pd=s=>{const [y,m,d]=String(s).split('-').map(Number);return new Date(y,(m||1)-1,d||1)};
@@ -319,8 +320,9 @@ async function gapi(url,opt={},a=auth){
  if(r.status===401)throw{code:'expired'};if(r.status===403)throw{code:'forbidden'};if(r.status===429)throw{code:'busy'};if(!r.ok)throw{code:'http',status:r.status};
  const ct=r.headers.get('content-type')||'';return ct.includes('json')?r.json():r.text()}
 const key=()=>'pb-data-'+(mode==='demo'?'demo':(user&&user.sub)||'x');
-function snapshot(){return{v:1,updated,subs,meta:{auto:meta.auto,last:meta.last,accts:meta.accts,lastBy:meta.lastBy,seen:meta.seen.slice(-500),dis:meta.dis.slice(-300),sug:meta.sug.slice(0,20)},chk}}
-function applyState(d){d=d||{};subs=Array.isArray(d.subs)?d.subs:[];meta=Object.assign({auto:true,last:null,seen:[],sug:[],dis:[],accts:[],lastBy:{}},d.meta||{});chk=d.chk||{};updated=d.updated||'';$('mAuto').checked=meta.auto;renderChk();renderSug();render();renderAccts()}
+function snapshot(){return{v:1,updated,subs,meta:{auto:meta.auto,last:meta.last,accts:meta.accts,lastBy:meta.lastBy,seen:meta.seen.slice(-3000),dis:meta.dis.slice(-300),pv:meta.pv,rec:meta.rec,disName:meta.disName.slice(-200),sug:meta.sug.slice(0,20)},chk}}
+function applyState(d){d=d||{};subs=Array.isArray(d.subs)?d.subs:[];meta=Object.assign({auto:true,last:null,seen:[],sug:[],dis:[],accts:[],lastBy:{},rec:{},disName:[],pv:1},d.meta||{});
+ if(meta.pv!==2){meta.seen=[];meta.lastBy={};meta.last=null;meta.sug=[];meta.rec={};meta.pv=2}chk=d.chk||{};updated=d.updated||'';$('mAuto').checked=meta.auto;renderChk();renderSug();render();renderAccts()}
 async function driveLoad(){
  const l=await gapi('https://www.googleapis.com/drive/v3/files?spaces=appDataFolder&orderBy=modifiedTime%20desc&fields=files(id,modifiedTime)&q='+encodeURIComponent("name='pengeblikk.json'"));
  const f=(l.files||[])[0];if(!f)return null;fileId=f.id;
@@ -430,45 +432,85 @@ const known=n=>{const a=String(n).toLowerCase().trim();return a.length>1&&subs.s
 function b64(x){x=x.replace(/-/g,'+').replace(/_/g,'/');const bin=atob(x),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);return new TextDecoder('utf-8').decode(u)}
 function findPart(p,type){if(!p)return null;if(p.mimeType===type&&p.body&&p.body.data)return p;for(const q of p.parts||[]){const r=findPart(q,type);if(r)return r}return null}
 function htmlText(h){const d=new DOMParser().parseFromString(h,'text/html');d.querySelectorAll('style,script,head').forEach(e=>e.remove());d.querySelectorAll('br,p,div,tr,li,h1,h2,h3,td').forEach(e=>e.append('\n'));return d.body?d.body.textContent:''}
+function metaOf(m){const H={};for(const h of (m.payload&&m.payload.headers)||[])H[h.name.toLowerCase()]=h.value;return{id:m.id,from:H.from||'',subject:H.subject||'',snippet:(m.snippet||'').replace(/&#39;/g,"'").replace(/&quot;/g,'"').replace(/&amp;/g,'&'),date:+m.internalDate||Date.parse(H.date)||0}}
+async function pool(list,n,fn){let i=0;await Promise.all(Array.from({length:Math.min(n,list.length)},async()=>{while(i<list.length){const k=i++;await fn(list[k],k)}}))}
 function msgOf(m){const H={};for(const h of (m.payload&&m.payload.headers)||[])H[h.name.toLowerCase()]=h.value;
  let body='';try{const pl=findPart(m.payload,'text/plain'),ph=findPart(m.payload,'text/html');body=pl?b64(pl.body.data):ph?htmlText(b64(ph.body.data)):''}catch(e){}
- if(!body)body=m.snippet||'';return{id:m.id,from:H.from||'',subject:H.subject||'',date:H.date||'',body:body.replace(/[ \t\u00a0\u2009\u202f]+/g,' ').replace(/\n\s*\n+/g,'\n').slice(0,8000)}}
-/* finn abonnement i teksten */
+ if(!body)body=m.snippet||'';return{id:m.id,from:H.from||'',subject:H.subject||'',date:+m.internalDate||Date.parse(H.date)||null,body:body.replace(/[ \t\u00a0\u2009\u202f]+/g,' ').replace(/\n\s*\n+/g,'\n').slice(0,8000)}}
+/* finn abonnement i teksten – versjon 2: poeng for abonnementstegn, minus for vanlige kjøp, og gjentatte trekk fra samme avsender */
 const MONTHS={januar:0,jan:0,january:0,februar:1,feb:1,february:1,mars:2,mar:2,march:2,april:3,apr:3,mai:4,may:4,juni:5,jun:5,june:5,juli:6,jul:6,july:6,august:7,aug:7,september:8,sep:8,sept:8,oktober:9,okt:9,oct:9,october:9,november:10,nov:10,desember:11,des:11,dec:11,december:11};
 function datesIn(t){const out=[],now=today(),add=(y,m,d,i)=>{const x=new Date(y,m,d);if(!isNaN(x)&&x.getMonth()===m)out.push({d:x,i})};let r;
  const re1=/(\d{1,2})\.?\s+(januar|februar|mars|april|mai|juni|juli|august|september|oktober|november|desember|jan|feb|mar|apr|jun|jul|aug|sept?|okt|oct|nov|des|dec|january|february|march|may|june|july|october|december)\.?,?\s+(20\d\d)/gi;while(r=re1.exec(t))add(+r[3],MONTHS[r[2].toLowerCase()],+r[1],r.index);
  const re2=/(january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sept?|oct|nov|dec)\.?\s+(\d{1,2}),?\s+(20\d\d)/gi;while(r=re2.exec(t))add(+r[3],MONTHS[r[1].toLowerCase()],+r[2],r.index);
  const re3=/\b(\d{1,2})\.(\d{1,2})\.(20\d\d)\b/g;while(r=re3.exec(t))add(+r[3],+r[2]-1,+r[1],r.index);
  const re4=/\b(20\d\d)-(\d{2})-(\d{2})\b/g;while(r=re4.exec(t))add(+r[1],+r[2]-1,+r[3],r.index);
+ const re5=/\b(\d{1,2})\/(\d{1,2})\/(20\d\d)\b/g;while(r=re5.exec(t)){const a=+r[1],b=+r[2];if(a>12)add(+r[3],b-1,a,r.index);else if(b>12)add(+r[3],a-1,b,r.index)}
  return out.filter(o=>o.d>=now&&o.d-now<400*864e5)}
 function num(x){x=x.replace(/[\s\u00a0\u202f']/g,'');if(/,\d{1,2}$/.test(x)&&!/\.\d{1,2}$/.test(x))x=x.replace(/\./g,'').replace(',','.');else x=x.replace(/,/g,'');const n=parseFloat(x);return isNaN(n)?null:n}
 function pricesIn(t){const out=[];let r;const N='(\\d{1,3}(?:[ .\\u00a0\\u202f]\\d{3})*(?:[.,]\\d{1,2})?|\\d+(?:[.,]\\d{1,2})?)';
- const pats=[[new RegExp(N+'\\s?(?:kr\\b|nok\\b|,-)','gi'),'NOK',1],[new RegExp('(?:kr|nok)\\.?\\s?'+N,'gi'),'NOK',1],[new RegExp('(?:\\$|usd)\\s?'+N,'gi'),'USD',1],[new RegExp(N+'\\s?(?:usd|\\$)','gi'),'USD',1],[new RegExp('(?:€|eur)\\s?'+N,'gi'),'EUR',1],[new RegExp(N+'\\s?(?:€|eur\\b)','gi'),'EUR',1]];
- for(const [re,cur,g] of pats)while(r=re.exec(t)){const n=num(r[g]);if(n&&n>0&&n<100000)out.push({n,cur,i:r.index,len:r[0].length})}return out.sort((a,b)=>a.i-b.i)}
-const IVRE={m:/(per|pr\.?|\/|hver|i)\s?(måned|mnd|mo|month)\b|månedlig|monthly|a month/i,y:/(per|pr\.?|\/|hvert|i)\s?(år|year|yr)\b|årlig|yearly|annual|a year/i,q:/kvartal|quarter/i,h:/halvår|half[- ]year|6 months|6 måneder/i,w:/(per|\/|hver|i)\s?(uke|week)\b|ukentlig|weekly/i};
+ const pats=[[new RegExp(N+'\\s?(?:kr\\b|nok\\b|,-)','gi'),'NOK'],[new RegExp('(?:kr|nok)\\.?\\s?'+N,'gi'),'NOK'],[new RegExp('(?:\\$|usd)\\s?'+N,'gi'),'USD'],[new RegExp(N+'\\s?(?:usd|\\$)','gi'),'USD'],[new RegExp('(?:€|eur)\\s?'+N,'gi'),'EUR'],[new RegExp(N+'\\s?(?:€|eur\\b)','gi'),'EUR'],[new RegExp('(?:£|gbp)\\s?'+N,'gi'),'GBP']];
+ for(const [re,cur] of pats)while(r=re.exec(t)){const n=num(r[1]);if(n&&n>0&&n<100000)out.push({n,cur,i:r.index,len:r[0].length})}return out.sort((a,b)=>a.i-b.i)}
+const IVRE={m:/(per|pr\.?|\/|hver|i|a|each|every)\s?(måned|mnd|mo|month|mån)\b|månedlig|monthly|månedsabonnement|månedspris/i,y:/(per|pr\.?|\/|hvert|i|a|each|every)\s?(år|year|yr)\b|årlig|yearly|annual|annually|årsabonnement|årspris|12 måneder|12 months/i,q:/kvartal|quarter/i,h:/halvår|half[- ]year|6 months|6 måneder/i,w:/(per|\/|hver|i|a|each|every)\s?(uke|week)\b|ukentlig|weekly/i};
 function ivNear(t){for(const k of ['m','y','q','h','w'])if(IVRE[k].test(t))return k;return null}
+/* kjente abonnementstjenester: [navn, kjennetegn i avsender eller tekst, Gmail-domene] */
+const KNOWN=[['F1 TV',/formula1\.com|\bf1 ?tv\b/i,'formula1.com'],['Netflix',/netflix/i,'netflix.com'],['Spotify',/spotify/i,'spotify.com'],['Viaplay',/viaplay/i,'viaplay.com'],['Max',/hbomax|\bhbo max\b|@[\w.]*max\.com/i,'max.com'],['Disney+',/disneyplus|disney\+/i,'disneyplus.com'],['TV 2 Play',/tv ?2 play|@[\w.]*tv2\.no/i,'tv2.no'],['Discovery+',/discoveryplus|discovery\+/i,'discoveryplus.com'],['SkyShowtime',/skyshowtime/i,'skyshowtime.com'],['Amazon Prime',/prime ?video|amazon prime/i,'primevideo.com'],['Paramount+',/paramount\+|paramountplus/i,'paramountplus.com'],['Crunchyroll',/crunchyroll/i,'crunchyroll.com'],['YouTube Premium',/youtube premium|youtube music/i,'youtube.com'],['DAZN',/\bdazn\b/i,'dazn.com'],['Eurosport',/eurosport/i,'eurosport.com'],['Storytel',/storytel/i,'storytel.com'],['BookBeat',/bookbeat/i,'bookbeat.com'],['Nextory',/nextory/i,'nextory.com'],['Audible',/audible/i,'audible.com'],['Readly',/readly/i,'readly.com'],['Apple One',/apple one/i,''],['Apple Music',/apple music/i,''],['Apple TV+',/apple tv\+/i,''],['iCloud+',/icloud\+|icloud storage|icloud-lagring|lagringsplass i icloud/i,''],['Google One',/google one/i,''],['Xbox Game Pass',/game ?pass|xbox live/i,'xbox.com'],['PlayStation Plus',/playstation ?plus|ps ?plus/i,'playstation.com'],['Nintendo Switch Online',/nintendo switch online/i,'nintendo.com'],['EA Play',/\bea play\b/i,'ea.com'],['ChatGPT',/chatgpt|openai/i,'openai.com'],['Claude',/anthropic|claude (pro|max)/i,'anthropic.com'],['Adobe',/adobe/i,'adobe.com'],['Microsoft 365',/microsoft 365|office 365/i,'microsoft.com'],['Dropbox',/dropbox/i,'dropbox.com'],['Canva',/canva/i,'canva.com'],['Duolingo',/duolingo/i,'duolingo.com'],['Strava',/strava/i,'strava.com'],['Patreon',/patreon/i,'patreon.com'],['Twitch',/twitch/i,'twitch.tv'],['Discord Nitro',/discord nitro|\bnitro\b.*discord/i,'discord.com'],['LinkedIn Premium',/linkedin premium/i,''],['Tinder',/tinder/i,'gotinder.com'],['SATS',/\bsats\b/i,'sats.no'],['EVO',/evo fitness|@[\w.]*evo\.no/i,'evo.no'],['Fresh Fitness',/fresh ?fitness/i,'freshfitness.no'],['Aftenposten',/aftenposten/i,'aftenposten.no'],['VG+',/\bvg\+|@[\w.]*vg\.no/i,'vg.no'],['Dagbladet+',/dagbladet/i,'dagbladet.no'],['Telenor',/telenor/i,'telenor.no'],['Telia',/telia/i,'telia.no'],['Ice',/@[\w.]*ice\.no/i,'ice.no'],['Talkmore',/talkmore/i,'talkmore.no'],['Altibox',/altibox/i,'altibox.no']];
+const AGG=/apple|app store|itunes|google play|googleplay|paypal|vipps|klarna|stripe|paddle|fastspring/i;
+const RX={
+ sub:/\b(abonnement\w*|subscription\w*|subscribed|subscribing|medlemskap\w*|membership)\b/i,
+ renew:/(fornyes|fornyelse|fornyet|automatisk fornyelse|auto-?renew\w*|renews?\b|renewal|renewed|next (billing|payment|charge|invoice)|neste (trekk|betaling|fakturering|belastning|faktura)|billing (period|cycle|date)|faktureringsperiode|recurring|gjentakende|løpende|automatisk betaling|automatic payment|pre-?approved payment|vipps-?avtale|fast betaling|faste betalinger|avtalegiro)/i,
+ trial:/(prøveperiode|gratis i \d|gratisperiode|free trial|trial period|your trial|trial ends|prøv gratis|gratis prøve|gratis første)/i,
+ cancel:/(si opp når som helst|kan sies opp|cancel (at )?any ?time|administrer (abonnement|medlemskap)|manage (your )?(subscription|membership|plan)|avslutt abonnement|cancel (your )?subscription)/i,
+ order:/(ordre ?(nummer|nr\.?|#|:)|order ?(number|no\.?|#|id|:)|your order|din ordre|din bestilling|bestillingsnummer|ordrebekreftelse|order confirmation|leveringsadresse|shipping|frakt\b|fraktkostnad|sendt med|pakken din|your package|sporingsnummer|tracking number|antall:|qty|varenummer|art\.? ?nr|hentes|klar til henting|levert til)/i,
+ ticket:/(billett|ticket|boarding|booking|reservasjon|reservation|hotell|hotel|flight|flyreise|innsjekk|check-in|leiebil)/i,
+ refund:/(refusjon|refund|tilbakebetal|kreditnota|credit note|retur av)/i,
+ receipt:/(kvittering|receipt|faktura|invoice|betaling|payment|belastet|charged|takk for (betalingen|kjøpet)|thanks for your (payment|purchase)|ditt kjøp|your purchase)/i};
+function domOf(from){return(((from.match(/@([^>\s]+)/)||[])[1]||'').toLowerCase().split('.').slice(-2).join('.'))}
+function knownIn(t){for(const k of KNOWN)if(k[1].test(t))return k[0];return null}
 function nameOf(from,subject,body){
  const disp=(from.match(/^\s*"?([^"<]*?)"?\s*</)||[])[1]||'',dom=((from.match(/@([^>\s]+)/)||[])[1]||'').toLowerCase();
- let n=disp.replace(/\b(no-?reply|noreply|team|support|kundeservice|kundesenter|billing|receipts?|kvittering|faktura|norge|norway|via|info|post|hei)\b/gi,'').replace(/\s+(as|asa|ab|inc|ltd|llc|gmbh)\.?$/i,'').replace(/[|·–-]+\s*$/,'').trim();
- if(/^(apple|app store|google play|google)$/i.test(n)){const m=(subject+' '+body).match(/(?:abonnement|subscription|app)\s*[:\-]?\s*([A-ZÆØÅ][\w+ .&'’-]{1,30})/);if(m)n=m[1].trim()}
+ const kf=knownIn(from);if(kf)return kf;
+ if(AGG.test(from)){const kb=knownIn(subject+'\n'+body);if(kb)return kb;
+  const m=(subject+'\n'+body).match(/(?:abonnement|subscription|app|tjeneste)\s*[:\-]?\s*([A-ZÆØÅ][\w+ .&'’-]{1,30})/);if(m)return m[1].trim().slice(0,40)}
+ let n=disp.replace(/\b(no-?reply|noreply|team|support|kundeservice|kundesenter|billing|receipts?|kvittering|faktura|norge|norway|via|info|post|hei|account|konto)\b/gi,'').replace(/\s+(as|asa|ab|inc|ltd|llc|gmbh)\.?$/i,'').replace(/[|·–-]+\s*$/,'').trim();
  if(!n&&dom){const parts=dom.split('.');const b=parts.length>1?parts[parts.length-2]:parts[0];n=b.charAt(0).toUpperCase()+b.slice(1)}
  return n.slice(0,40)}
-function parseMail(m){
+/* forhåndssjekk på emne + utdrag (billig), før vi henter hele e-posten */
+function preScore(m){const t=m.from+'\n'+m.subject+'\n'+m.snippet;let s=0;
+ if(RX.sub.test(t))s+=3;if(RX.renew.test(t))s+=3;if(RX.trial.test(t))s+=3;if(RX.cancel.test(t))s+=1;if(knownIn(m.from)||(AGG.test(m.from)&&knownIn(t)))s+=3;
+ if(RX.order.test(t))s-=3;if(RX.ticket.test(t))s-=3;if(RX.refund.test(t))s-=3;
+ if(/(sagt opp|kansellert|avsluttet|cancell?ed|nyhetsbrev|newsletter|webinar|passord|password|verif|bekreft e-?post|logg inn|sign in|security alert|sikkerhetsvarsel)/i.test(m.subject))s-=6;
+ return s}
+/* gjentatte trekk: samme avsender sender kvittering med jevne mellomrom */
+function recurOf(dates){const d=[...new Set(dates.map(x=>Math.round(x/864e5)))].sort((a,b)=>a-b);if(d.length<2)return null;
+ const g=[];for(let i=1;i<d.length;i++)g.push(d[i]-d[i-1]);
+ const near=(v,lo,hi)=>g.filter(x=>x>=lo&&x<=hi).length;
+ if(near(0,26,35)>=2&&near(0,26,35)>=g.length*.6)return'm';if(near(0,355,376)>=1)return'y';if(near(0,85,97)>=2)return'q';if(near(0,6,8)>=3)return'w';if(near(0,26,35)>=1&&d.length===2)return'm?';return null}
+function parseMail(m,ctx){ctx=ctx||{};
  const sub=m.subject,txt=sub+'\n'+m.body,low=txt.toLowerCase();
- if(/(sagt opp|kansellert|avsluttet|cancell?ed|refund|refusjon|nyhetsbrev|newsletter|webinar|passord|password|verif|bekreft e-?post)/i.test(sub))return null;
- if(/(abonnementet (ditt )?er (nå )?(sagt opp|avsluttet|kansellert)|your subscription (has been|was|is) cancell?ed)/i.test(low))return null;
- const words=['abonnement','subscription','medlemskap','membership','fornyes','fornyelse','renew','recurring','prøveperiode','free trial','trial','månedlig','monthly','årlig','yearly','annual','per måned','per month','/mnd','plan'];
- const hits=words.filter(w=>low.includes(w)).length;const trial=/(prøveperiode|gratis i \d|gratisperiode|free trial|trial period|your trial|prøv gratis|gratis prøve)/i.test(txt);
- if(hits<2&&!(trial&&hits>=1))return null;
+ if(/(sagt opp|kansellert|avsluttet|cancell?ed|refund|refusjon|nyhetsbrev|newsletter|webinar|passord|password|verif|bekreft e-?post|security alert|sikkerhetsvarsel)/i.test(sub))return null;
+ if(/(abonnementet (ditt )?er (nå )?(sagt opp|avsluttet|kansellert)|your (subscription|membership) (has been|was|is) (cancell?ed|ended)|medlemskapet ditt er avsluttet)/i.test(low))return null;
+ const kn=knownIn(m.from)||(AGG.test(m.from)?knownIn(txt):null);
+ const f={sub:RX.sub.test(txt),renew:RX.renew.test(txt),trial:RX.trial.test(txt),cancel:RX.cancel.test(txt),order:RX.order.test(txt),ticket:RX.ticket.test(txt),refund:RX.refund.test(txt)};
+ const rec=ctx.recur&&ctx.recur!=='m?'?ctx.recur:null;
  const ps=pricesIn(txt);let best=null,iv=null;
- for(const p of ps){const near=txt.slice(Math.max(0,p.i-60),p.i+p.len+60);const k=ivNear(near);if(k){best=p;iv=k;break}}
- if(!best)best=ps.find(p=>p.n>=5)||null;if(!iv)iv=ivNear(txt)||'m';
- let next=null;const ds2=datesIn(txt);const kw=/(fornyes|fornyelse|neste (trekk|betaling|faktura)|trekkes|belastes|renews?|next (payment|billing|charge)|charged on|billed on|slutter|ends|expires|utløper|starter|from|fra og med|deretter|after)/gi;
+ for(const p of ps){const near=txt.slice(Math.max(0,p.i-70),p.i+p.len+70);const k=ivNear(near);if(k){best=p;iv=k;break}}
+ let score=0;if(f.sub)score+=3;if(f.renew)score+=4;if(f.trial)score+=4;if(f.cancel)score+=2;if(iv)score+=3;if(kn)score+=3;if(rec)score+=4;else if(ctx.recur==='m?')score+=2;
+ if(f.order)score-=5;if(f.ticket)score-=4;if(f.refund)score-=4;
+ const core=f.renew||f.trial||rec||(f.sub&&(iv||kn||f.cancel));
+ if(!core)return null;if(score<7&&!(rec&&(best||ps.some(p=>p.n>=5))&&score>=4&&!f.order&&!f.ticket))return null;
+ if(f.order&&!(f.renew||f.trial||rec))return null;
+ if(!best)best=ps.find(p=>p.n>=5)||null;
+ let next=null;const ds2=datesIn(txt);const kw=/(fornyes|fornyelse|neste (trekk|betaling|faktura|fakturering)|trekkes|belastes|renews?|renewal|next (payment|billing|charge)|charged on|billed on|slutter|ends|expires|utløper|gyldig til|valid until|deretter|after)/gi;
  let k2;const kws=[];while(k2=kw.exec(txt))kws.push(k2.index);
- for(const d of ds2){if(kws.some(i=>d.i>=i&&d.i-i<90)){next=d.d;break}}if(!next&&ds2.length)next=ds2[0].d;
- const name=nameOf(m.from,sub,m.body);if(!name)return null;
- let ev='';const at=best?best.i:trial?low.search(/prøveperiode|trial/):-1;if(at>=0){const a=Math.max(0,txt.lastIndexOf('\n',at)+1),b=txt.indexOf('\n',at);ev=txt.slice(a,b<0?a+140:Math.min(b,a+140)).trim()}
- return{sugId:'g'+m.id,name,price:best?best.n:null,currency:best?best.cur:'NOK',interval:iv,next:next?ds(next):null,trial,evidence:(ev||sub).slice(0,140),from:m.from.replace(/<.*>/,'').replace(/"/g,'').trim().slice(0,80)||m.from.slice(0,80),subject:sub.slice(0,120),guessed:!(best&&hits>=2)}}
+ for(const d of ds2){if(kws.some(i=>d.i>=i&&d.i-i<90)){next=d.d;break}}
+ if(!iv&&next&&m.date&&!f.trial){const g=(next-m.date)/864e5;iv=g>=330&&g<=400?'y':g>=170&&g<=190?'h':g>=80&&g<=100?'q':g>=24&&g<=35?'m':null}
+ if(!iv)iv=rec||ivNear(txt)||(ctx.recur==='m?'?'m':null)||'m';
+ if(!next&&!f.trial){const base=ctx.lastDate||m.date;if(base){let d=new Date(base);d.setHours(0,0,0,0);let g=0;while(d<today()&&g++<600)d=step(d,iv,1);next=d}}
+ if(!next&&ds2.length)next=ds2[0].d;
+ const name=kn||nameOf(m.from,sub,m.body);if(!name)return null;
+ let ev='';const at=best?best.i:f.trial?low.search(/prøveperiode|trial/):low.search(/fornye|renew|abonnement|subscription/);if(at>=0){const a=Math.max(0,txt.lastIndexOf('\n',at)+1),b=txt.indexOf('\n',at);ev=txt.slice(a,b<0?a+140:Math.min(b,a+140)).trim()}
+ const why=[];if(rec)why.push(rec==='y'?'trekkes hvert år':rec==='m'?'trekkes hver måned':'trekkes jevnlig');if(f.renew)why.push('fornyes automatisk');if(f.trial)why.push('prøveperiode');
+ return{name,price:best?best.n:null,currency:best?best.cur:'NOK',interval:iv,next:next?ds(next):null,trial:f.trial,evidence:(ev||sub).slice(0,140),from:m.from.replace(/<.*>/,'').replace(/"/g,'').trim().slice(0,80)||m.from.slice(0,80),subject:sub.slice(0,120),guessed:score<10||!best,why:why.join(' · ')}}
 function mailErr(e){const c=e&&e.code;
  if(c==='expired')return'Innloggingen har gått ut. Trykk «Sjekk e-posten nå» for å logge inn igjen.';
  if(c==='forbidden')return'Google ga ikke tilgang til e-posten. Trykk «Sjekk e-posten nå» og godta tilgang til Gmail.';
@@ -487,20 +529,39 @@ async function scan(manual){
   SS('pb-xtry',null)}
  const go2=list.filter(tokOf);
  if(!go2.length){mst(list.length>1?'Trykk «Sjekk e-posten nå» for å koble til e-postkontoene.':'Trykk «Sjekk e-posten nå» for å gi Pengeblikk lov til å lese Gmail.');return}
- scanning=true;$('mScan').disabled=true;mst('Sjekker e-posten …');
+ scanning=true;$('mScan').disabled=true;$('mDeep').disabled=true;mst('Sjekker e-posten …');
  let added=0,errs=[],done=0;
  try{
   for(const a of go2){const tok=tokOf(a),pre=a.main?'':a.email+':';
    try{
-    const lb=meta.lastBy[a.email]||(a.main?meta.last:null);
-    const since=lb?new Date(new Date(lb)-3*864e5):new Date(Date.now()-120*864e5);
-    const q=`after:${gd(since)} {abonnement subscription prøveperiode "free trial" "gratis prøveperiode" medlemskap membership fornyes fornyelse renews renewal "your plan" "din plan" kvittering receipt} -in:sent -category:promotions`;
-    const l=await gapi('https://gmail.googleapis.com/gmail/v1/users/me/messages?maxResults=50&q='+encodeURIComponent(q),{},tok);
-    const ids=(l.messages||[]).map(x=>x.id).filter(id=>!meta.seen.includes(pre+id)).slice(0,30);
-    const msgs=[];
-    await Promise.all([0,1,2,3,4].map(async k=>{for(let i=k;i<ids.length;i+=5){try{msgs.push(msgOf(await gapi('https://gmail.googleapis.com/gmail/v1/users/me/messages/'+ids[i]+'?format=full',{},tok)))}catch(e){if(e.code==='expired'||e.code==='offline')throw e}mst('Leser e-post '+(++done)+(go2.length>1?' ('+a.email+')':'')+' …')}}));
-    for(const m of msgs){const x=parseMail(m);if(!x)continue;x.sugId='g'+pre+m.id;x.acct=a.email;if(known(x.name)||meta.dis.includes(x.sugId)||meta.sug.some(y=>y.sugId===x.sugId||y.name.toLowerCase()===x.name.toLowerCase()))continue;meta.sug.unshift(x);added++}
-    meta.seen=[...new Set([...meta.seen,...ids.map(id=>pre+id)])].slice(-500);meta.lastBy[a.email]=new Date().toISOString();
+    const lb=meta.lastBy[a.email];
+    const since=lb?new Date(new Date(lb)-3*864e5):new Date(Date.now()-400*864e5);
+    const doms=[...new Set(KNOWN.map(k=>k[2]).filter(Boolean))].map(d=>'from:'+d).join(' ');
+    const base=`after:${gd(since)} -in:sent -in:chats`;
+    const q1=`${base} {abonnement abonnementet subscription subscribed subscribing prøveperiode "free trial" trial medlemskap membership fornyes fornyelse renews renewal "your plan" "din plan" "automatisk betaling" vippsavtale ${doms} from:email.apple.com from:googleplay-noreply@google.com}`;
+    const q2=`${base} {kvittering receipt faktura invoice "takk for betalingen" "payment received" betalingsbekreftelse}`;
+    const listAll=async(q,max)=>{let ids=[],pt='';do{const l=await gapi('https://gmail.googleapis.com/gmail/v1/users/me/messages?maxResults=100&q='+encodeURIComponent(q)+(pt?'&pageToken='+pt:''),{},tok);ids.push(...(l.messages||[]).map(x=>x.id));pt=l.nextPageToken}while(pt&&ids.length<max);return ids.slice(0,max)};
+    mst('Søker i e-posten'+(go2.length>1?' ('+a.email+')':'')+' …');
+    const all=[...new Set([...(await listAll(q1,300)),...(await listAll(q2,200))])];
+    const fresh=all.filter(id=>!meta.seen.includes(pre+id));
+    const metas=[];let n1=0;
+    await pool(fresh,5,async id=>{try{metas.push(metaOf(await gapi('https://gmail.googleapis.com/gmail/v1/users/me/messages/'+id+'?format=metadata&metadataHeaders=From&metadataHeaders=Subject',{},tok)))}catch(e){if(e.code==='expired'||e.code==='offline')throw e}
+     if(++n1%10===0||n1===fresh.length)mst('Ser gjennom e-post '+n1+' av '+fresh.length+(go2.length>1?' ('+a.email+')':'')+' …')});
+    // husk når hver avsender har sendt kvitteringer, for å se gjentatte trekk
+    for(const x of metas){const d=domOf(x.from);if(!d||AGG.test(x.from)||!x.date)continue;if(RX.receipt.test(x.subject+' '+x.snippet)||preScore(x)>=3){const r=meta.rec[d]=meta.rec[d]||[];if(!r.includes(x.date))r.push(x.date);r.sort((p,q)=>p-q);if(r.length>10)r.splice(0,r.length-10)}}
+    const rk=Object.keys(meta.rec);if(rk.length>300)for(const k of rk.sort((p,q)=>Math.max(...meta.rec[p])-Math.max(...meta.rec[q])).slice(0,rk.length-300))delete meta.rec[k];
+    const by={};for(const x of metas){const sc=preScore(x),agg=AGG.test(x.from),r=agg?null:recurOf(meta.rec[domOf(x.from)]||[]);
+     if(sc>=3||(r&&r!=='m?'&&sc>-2)){const k=agg?x.id:domOf(x.from);(by[k]=by[k]||[]).push({x,sc})}}
+    const cand=Object.values(by).map(l=>l.sort((p,q)=>q.x.date-p.x.date)[0]).sort((p,q)=>q.sc-p.sc).slice(0,60);
+    let n2=0;
+    await pool(cand,4,async c=>{let m;try{m=msgOf(await gapi('https://gmail.googleapis.com/gmail/v1/users/me/messages/'+c.x.id+'?format=full',{},tok))}catch(e){if(e.code==='expired'||e.code==='offline')throw e;return}
+     mst('Leser e-post '+(++n2)+' av '+cand.length+(go2.length>1?' ('+a.email+')':'')+' …');
+     const agg=AGG.test(m.from),recs=agg?[]:(meta.rec[domOf(m.from)]||[]);
+     const x=parseMail(m,{recur:recurOf(recs),lastDate:recs.length?Math.max(...recs):null});if(!x)return;
+     x.sugId='g'+pre+m.id;x.acct=a.email;const ln=x.name.toLowerCase();
+     if(known(x.name)||meta.dis.includes(x.sugId)||meta.disName.includes(ln)||meta.sug.some(y=>y.sugId===x.sugId||y.name.toLowerCase()===ln))return;
+     meta.sug.unshift(x);added++});
+    meta.seen=[...new Set([...meta.seen,...fresh.map(id=>pre+id)])].slice(-3000);meta.lastBy[a.email]=new Date().toISOString();
    }catch(e){if(e.code==='expired'&&!a.main){const m=XT();delete m[a.email];XT(m)}errs.push([a,e])}}
   if(errs.length<go2.length)meta.last=new Date().toISOString();
   meta.sug=meta.sug.slice(0,20);saveMeta();renderSug();render();renderAccts();
@@ -510,7 +571,7 @@ async function scan(manual){
   else if(skipped)t+=` ${skipped===1?'Én konto':skipped+' kontoer'} ble ikke sjekket – trykk «Sjekk e-posten nå».`;
   mst(t,errs.length&&errs.length===go2.length);
   if(added&&!manual&&tab!=='mail')toast(`Fant ${nyeTxt(added)} i e-posten`);
- }finally{scanning=false;$('mScan').disabled=false}}
+ }finally{scanning=false;$('mScan').disabled=false;$('mDeep').disabled=false}}
 function renderAccts(){const el=$('accts');if(!el)return;const list=mailAccts();$('acctW').hidden=mode!=='google';if(mode!=='google')return;
  el.innerHTML=list.map(a=>{const ok=tokOf(a);return`<div class="row" style="cursor:default">${av(a.email)}<span class="nm"><b>${esc(a.email)}</b><small>${a.main?(hasGmail()?'Kontoen du er logget inn med':'Ikke koblet til ennå'):ok?'Koblet til':'Kobles til når du trykker «Sjekk»'}</small></span>${a.main?'':`<button class="btn sm ghost" data-rm="${esc(a.email)}" aria-label="Fjern ${esc(a.email)}">Fjern</button>`}</div>`}).join('')}
 $('accts').addEventListener('click',e=>{const b=e.target.closest('[data-rm]');if(!b)return;const em=b.dataset.rm;
@@ -518,6 +579,7 @@ $('accts').addEventListener('click',e=>{const b=e.target.closest('[data-rm]');if
  meta.accts=meta.accts.filter(x=>x!==em);delete meta.lastBy[em];meta.sug=meta.sug.filter(x=>x.acct!==em);saveMeta();renderSug();render();renderAccts();toast(em+' er fjernet')});
 $('addAcct').addEventListener('click',()=>{if(mode!=='google')return;if(meta.accts.length>=5){toast('Du kan ha opptil 6 kontoer');return}startLogin('',false,{hint:''})});
 $('mScan').addEventListener('click',()=>scan(true));
+$('mDeep').addEventListener('click',()=>{if(scanning)return;meta.seen=[];meta.lastBy={};meta.rec={};scan(true)});
 function sugToSub(x){const d=new Date(today());d.setMonth(d.getMonth()+1);
  return{name:x.name,price:x.price??'',interval:x.interval,next:x.next||ds(x.trial?step(today(),'w',1):d),status:x.trial?'trial':'aktiv',cat:CATS[CATS.length-1],use:'',link:'',note:(x.currency&&x.currency!=='NOK'?'Pris i '+x.currency+'. ':'')+'Funnet i e-post',sugId:x.sugId}}
 function dropSug(id,dismiss){meta.sug=meta.sug.filter(x=>x.sugId!==id);if(dismiss)meta.dis.push(id);saveMeta();renderSug();render()}
@@ -526,10 +588,10 @@ function renderSug(){
  $('sug').innerHTML=meta.sug.map(x=>`<div class="sg" data-id="${esc(x.sugId)}"><span class="h">${x.trial?'Ny prøveperiode funnet i e-posten':'Nytt abonnement funnet i e-posten'}${x.guessed?' (usikker gjetning)':''}</span>
   <span class="nm">${esc(x.name)}</span>
   <span class="pr">${x.price!=null?esc(new Intl.NumberFormat('nb-NO').format(x.price))+' '+(x.currency==='NOK'?'kr':esc(x.currency))+' per '+INTN[x.interval]:'Fant ikke prisen'}${x.next?' · '+(x.trial?'prøveperioden slutter ':'neste trekk ')+esc(pd(x.next).toLocaleDateString('nb-NO',{day:'numeric',month:'long'})):''}</span>
-  ${x.evidence?`<span class="ev">«${esc(x.evidence)}»</span>`:''}<span class="src">Fra ${esc(x.from)} – ${esc(x.subject)}${x.acct&&meta.accts.length?` · sendt til ${esc(x.acct)}`:''}</span>
+  ${x.evidence?`<span class="ev">«${esc(x.evidence)}»</span>`:''}${x.why?`<span class="src">Kjennetegn: ${esc(x.why)}</span>`:''}<span class="src">Fra ${esc(x.from)} – ${esc(x.subject)}${x.acct&&meta.accts.length?` · sendt til ${esc(x.acct)}`:''}</span>
   <div class="acts">${x.price!=null&&x.currency==='NOK'?'<button class="btn sm" data-s="save">Lagre</button>':''}<button class="btn sm ${x.price!=null&&x.currency==='NOK'?'ghost':''}" data-s="edit">${x.price!=null&&x.currency==='NOK'?'Se over og lagre':'Fyll inn og lagre'}</button><button class="btn sm ghost" data-s="no">Ikke et abonnement</button></div></div>`).join('')}
 $('sug').addEventListener('click',e=>{const b=e.target.closest('button[data-s]');if(!b)return;const id=b.closest('.sg').dataset.id,x=meta.sug.find(y=>y.sugId===id);if(!x)return;
- if(b.dataset.s==='no'){dropSug(id,true);toast(x.name+' blir ikke foreslått igjen')}
+ if(b.dataset.s==='no'){meta.disName.push(x.name.toLowerCase());dropSug(id,true);toast(x.name+' blir ikke foreslått igjen')}
  if(b.dataset.s==='edit')openForm(sugToSub(x),true);
  if(b.dataset.s==='save'){if(!ready)return;const s=Object.assign(sugToSub(x),{id:'s'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),created:ds(today())});delete s.sugId;subs.push(s);persist(s);dropSug(id);render();toast('La til '+s.name,()=>{subs=subs.filter(y=>y!==s);persist(s,true);meta.sug.unshift(x);saveMeta();renderSug();render()})}});
 /* ---------- faner og ark ---------- */
