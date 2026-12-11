@@ -191,6 +191,9 @@ input::placeholder{color:#7c82b8}
    <button class="btn wide" id="mScan" style="margin-top:14px">Sjekk e-posten nå</button>
    <label class="tog"><span>Sjekk automatisk når jeg åpner appen</span><input type="checkbox" id="mAuto" checked></label>
   </div>
+  <div id="acctW" hidden><h2>E-postkontoer som sjekkes</h2><div class="group" id="accts"></div>
+   <button class="btn ghost wide" id="addAcct" style="margin-top:10px">+ Legg til e-postkonto</button>
+   <p class="hint">Har du flere Gmail-kontoer? Legg dem til her, så sjekkes alle samtidig. Abonnementene lagres fortsatt bare på kontoen du er logget inn med.</p></div>
   <div class="sug" id="sug"></div>
  </section>
 
@@ -260,7 +263,7 @@ const AVC=['#ff7a3d','#3b8cf0','#1db954','#a05cf0','#e8467c','#14a8a8','#d6a400'
 const avColor=n=>{const k=String(n).toLowerCase().trim();if(BRAND[k])return BRAND[k];for(const b in BRAND)if(k.startsWith(b))return BRAND[b];let h=0;for(const c of k)h=(h*31+c.charCodeAt(0))|0;return AVC[Math.abs(h)%AVC.length]};
 const av=n=>`<span class="av" style="background:${avColor(n)}" aria-hidden="true">${esc((String(n).trim()[0]||'?').toUpperCase())}</span>`;
 const CHECK=[['Bankutskriften','Se gjennom de siste 3 månedene og let etter beløp som går igjen.'],['App Store / Google Play','På mobilen: Innstillinger → ditt navn → Abonnementer (iPhone), eller Play Butikk → Betalinger og abonnementer.'],['Vipps','Under «Faste betalinger» og «Avtaler» ligger trekk du har godkjent.'],['E-posten','Søk etter «kvittering», «fornyes», «abonnement» og «prøveperiode».'],['Kortet ditt','Sjekk «faste trekk» eller «lagrede kort» i nettbanken – noen tjenester trekker direkte.'],['Spillkonsoll og TV','PlayStation, Xbox, Nintendo og smart-TV har egne abonnementsoversikter.'],['Telefonregningen','Noen tjenester faktureres via mobilregningen (f.eks. innholdstjenester).']];
-let meta={auto:true,last:null,seen:[],sug:[],dis:[]},scanning=false,chk={};
+let meta={auto:true,last:null,seen:[],sug:[],dis:[],accts:[],lastBy:{}},scanning=false,chk={};
 let pendingSug=null,subs=[],ready=false,edit=null,undo=null,toastTimer=0,per='m',detId=null;
 const today=()=>{const d=new Date();d.setHours(0,0,0,0);return d};
 const pd=s=>{const [y,m,d]=String(s).split('-').map(Number);return new Date(y,(m||1)-1,d||1)};
@@ -281,30 +284,43 @@ let auth=null,user=null,mode=null,fileId=null,saveT=0,updated='';
 const LS=(k,v)=>{try{if(v===undefined)return JSON.parse(localStorage.getItem(k)||'null');if(v===null)localStorage.removeItem(k);else localStorage.setItem(k,JSON.stringify(v))}catch(e){return null}};
 const st=t=>{$('st').textContent=t};
 function showLogin(err){$('login').hidden=false;$('lErr').hidden=!err;$('lErr').textContent=err||''}
-function startLogin(extra,silent){
+function startLogin(extra,silent,x){
  if(!CFG.clientId){showLogin('Appen mangler Google-nøkkelen (clientId i config.js). Se README.');return}
- const state=Math.random().toString(36).slice(2)+Date.now().toString(36);LS('pb-state',state);
- const q=new URLSearchParams({client_id:CFG.clientId,redirect_uri:REDIRECT,response_type:'token',scope:BASE+(extra?' '+extra:''),include_granted_scopes:'true',state});
- const hint=LS('pb-hint');if(hint)q.set('login_hint',hint);
- if(silent)q.set('prompt','none');else if(!hint)q.set('prompt','select_account');
+ const state=Math.random().toString(36).slice(2)+Date.now().toString(36);LS('pb-state',state);LS('pb-flow',x?{kind:'x',hint:x.hint||'',silent:!!silent}:null);
+ const q=new URLSearchParams({client_id:CFG.clientId,redirect_uri:REDIRECT,response_type:'token',scope:x?'openid email '+GMAIL:BASE+(extra?' '+extra:''),include_granted_scopes:'true',state});
+ const hint=x?x.hint:LS('pb-hint');if(hint)q.set('login_hint',hint);
+ if(silent)q.set('prompt','none');else if(x||!hint)q.set('prompt','select_account');
  location.assign('https://accounts.google.com/o/oauth2/v2/auth?'+q)}
 function readRedirect(){
  const h0=location.hash;if(!/access_token=|error=/.test(h0))return null;
  const h=new URLSearchParams(h0.slice(1));history.replaceState(null,'',location.pathname+location.search);
- const state=LS('pb-state');LS('pb-state',null);
+ const state=LS('pb-state'),flow=LS('pb-flow');LS('pb-state',null);LS('pb-flow',null);
  if(!state||h.get('state')!==state)return{error:'state'};
- if(h.get('error'))return{error:h.get('error')};
- return{token:h.get('access_token'),exp:Date.now()+((+h.get('expires_in'))||3600)*1000-60000,scope:h.get('scope')||''}}
+ const kind=flow&&flow.kind==='x'?'x':'main';
+ if(h.get('error'))return{error:h.get('error'),kind,flow};
+ return{token:h.get('access_token'),exp:Date.now()+((+h.get('expires_in'))||3600)*1000-60000,scope:h.get('scope')||'',kind,flow}}
+/* ekstra e-postkontoer: tilgangen ligger bare på denne enheten, listen over kontoer følger med til Drive */
+const XT=(m)=>{if(m===undefined)return LS('pb-xtok')||{};LS('pb-xtok',m)};
+const SS=(k,v)=>{try{if(v===undefined)return JSON.parse(sessionStorage.getItem(k)||'null');if(v===null)sessionStorage.removeItem(k);else sessionStorage.setItem(k,JSON.stringify(v))}catch(e){return null}};
+async function handleExtra(rd){
+ const tries=SS('pb-xtry')||{},hint=rd.flow&&rd.flow.hint;
+ if(rd.error){if(hint)LS('pb-xmsg',rd.flow.silent?null:hint+' ble ikke koblet til.');return}
+ if(!rd.scope.split(' ').includes(GMAIL)){LS('pb-xmsg','Du må krysse av for at Pengeblikk kan lese e-posten.');return}
+ let email='';try{const u=await gapi('https://www.googleapis.com/oauth2/v3/userinfo',{},rd);email=(u.email||'').toLowerCase()}catch(e){}
+ if(!email){LS('pb-xmsg','Kunne ikke koble til kontoen. Prøv igjen.');return}
+ const main=(LS('pb-hint')||'').toLowerCase();
+ if(email===main){LS('pb-xmsg','Det er kontoen du er logget inn med – den sjekkes allerede.');return}
+ const m=XT();m[email]={token:rd.token,exp:rd.exp,scope:rd.scope};XT(m);delete tries[email];SS('pb-xtry',tries);LS('pb-xnew',email)}
 const live=()=>auth&&Date.now()<auth.exp;
 const hasGmail=()=>!!auth&&auth.scope.split(' ').includes(GMAIL);
-async function gapi(url,opt={}){
- if(!live())throw{code:'expired'};
- let r;try{r=await fetch(url,Object.assign({},opt,{headers:Object.assign({Authorization:'Bearer '+auth.token},opt.headers||{})}))}catch(e){throw{code:'offline'}}
+async function gapi(url,opt={},a=auth){
+ if(!a||Date.now()>=a.exp)throw{code:'expired'};
+ let r;try{r=await fetch(url,Object.assign({},opt,{headers:Object.assign({Authorization:'Bearer '+a.token},opt.headers||{})}))}catch(e){throw{code:'offline'}}
  if(r.status===401)throw{code:'expired'};if(r.status===403)throw{code:'forbidden'};if(r.status===429)throw{code:'busy'};if(!r.ok)throw{code:'http',status:r.status};
  const ct=r.headers.get('content-type')||'';return ct.includes('json')?r.json():r.text()}
 const key=()=>'pb-data-'+(mode==='demo'?'demo':(user&&user.sub)||'x');
-function snapshot(){return{v:1,updated,subs,meta:{auto:meta.auto,last:meta.last,seen:meta.seen.slice(-500),dis:meta.dis.slice(-300),sug:meta.sug.slice(0,20)},chk}}
-function applyState(d){d=d||{};subs=Array.isArray(d.subs)?d.subs:[];meta=Object.assign({auto:true,last:null,seen:[],sug:[],dis:[]},d.meta||{});chk=d.chk||{};updated=d.updated||'';$('mAuto').checked=meta.auto;renderChk();renderSug();render()}
+function snapshot(){return{v:1,updated,subs,meta:{auto:meta.auto,last:meta.last,accts:meta.accts,lastBy:meta.lastBy,seen:meta.seen.slice(-500),dis:meta.dis.slice(-300),sug:meta.sug.slice(0,20)},chk}}
+function applyState(d){d=d||{};subs=Array.isArray(d.subs)?d.subs:[];meta=Object.assign({auto:true,last:null,seen:[],sug:[],dis:[],accts:[],lastBy:{}},d.meta||{});chk=d.chk||{};updated=d.updated||'';$('mAuto').checked=meta.auto;renderChk();renderSug();render();renderAccts()}
 async function driveLoad(){
  const l=await gapi('https://www.googleapis.com/drive/v3/files?spaces=appDataFolder&orderBy=modifiedTime%20desc&fields=files(id,modifiedTime)&q='+encodeURIComponent("name='pengeblikk.json'"));
  const f=(l.files||[])[0];if(!f)return null;fileId=f.id;
@@ -327,13 +343,17 @@ function showAccount(){const a=$('acct');
  if(mode==='demo'){a.innerHTML='<span class="av" style="background:var(--card2)">?</span><span class="t"><b>Uten innlogging</b><span>Lagres bare på denne enheten</span></span><button class="btn sm" id="aBtn">Logg inn</button>';$('aBtn').onclick=()=>{LS('pb-mode',null);startLogin('',false)};render();return}
  const nm=user&&(user.name||user.email)||'';a.innerHTML=`<span class="av" style="background:#5b6ef0">${esc((nm.trim()[0]||'?').toUpperCase())}</span><span class="t"><b>${esc(user&&user.name||'Google-konto')}</b><span>${esc(user?user.email:'')}</span></span><button class="btn sm ghost" id="aBtn">Logg ut</button>`;$('aBtn').onclick=logout;render()}
 function logout(){const t=auth&&auth.token;if(t)fetch('https://oauth2.googleapis.com/revoke?token='+encodeURIComponent(t),{method:'POST',mode:'no-cors'}).catch(()=>{});
- try{localStorage.removeItem(key())}catch(e){}for(const k of ['pb-auth','pb-hint','pb-user','pb-gmail','pb-mode'])LS(k,null);location.reload()}
+ try{localStorage.removeItem(key())}catch(e){}const xm=XT();for(const e in xm)fetch('https://oauth2.googleapis.com/revoke?token='+encodeURIComponent(xm[e].token),{method:'POST',mode:'no-cors'}).catch(()=>{});
+ for(const k of ['pb-auth','pb-hint','pb-user','pb-gmail','pb-mode','pb-xtok','pb-per'])LS(k,null);location.reload()}
 function setReady(how){ready=true;$('fSave').disabled=false;$('fSave').textContent='Lagre';
  $('where').textContent=how==='google'?'Abonnementene lagres i en skjult mappe i din egen Google Drive, så du har dem på alle enhetene dine. Bare du ser dem.':'Uten innlogging lagres abonnementene bare på denne enheten. Logg inn med Google for å ha dem trygt lagret og på flere enheter.';
- render();if(LS('pb-scan-after')){LS('pb-scan-after',null);scan(true)}else setTimeout(autoScan,400)}
+ const xn=LS('pb-xnew');if(xn){LS('pb-xnew',null);if(!meta.accts.includes(xn)){meta.accts.push(xn);persistAll()}toast(xn+' er koblet til');go('mail')}
+ const xmsg=LS('pb-xmsg');if(xmsg){LS('pb-xmsg',null);go('mail');setTimeout(()=>toast(xmsg),50)}
+ render();renderAccts();if(LS('pb-scan-after')){LS('pb-scan-after',null);scan(true)}else setTimeout(autoScan,400)}
 function startDemo(){mode='demo';LS('pb-mode','demo');$('login').hidden=true;showAccount();applyState(LS(key()));st('');setReady('demo')}
 async function boot(){
- const rd=readRedirect();
+ let rd=readRedirect();
+ if(rd&&rd.kind==='x'){await handleExtra(rd);rd=null}
  if(rd&&rd.token){auth=rd;LS('pb-auth',auth);LS('pb-mode',null)}else{const a=LS('pb-auth');if(a&&Date.now()<a.exp)auth=a}
  if(!auth&&LS('pb-mode')==='demo'){startDemo();return}
  if(!auth){
@@ -401,7 +421,9 @@ function saveMeta(){persistAll()}
 $('mAuto').checked=meta.auto;$('mAuto').addEventListener('change',()=>{meta.auto=$('mAuto').checked;saveMeta()});
 const mst=(t,err)=>{$('mSt').textContent=t;$('mSt').className='ms'+(err?' err':'')};
 function sinceTxt(){if(!meta.last)return'';const d=new Date(meta.last);return'Sist sjekket '+d.toLocaleDateString('nb-NO',{day:'numeric',month:'short'})+' kl. '+d.toLocaleTimeString('nb-NO',{hour:'2-digit',minute:'2-digit'})+'.'}
-function autoScan(){if(mode==='google'&&hasGmail()&&meta.auto&&(!meta.last||Date.now()-new Date(meta.last)>6*36e5))scan(false);else if(meta.last)mst(sinceTxt()+(meta.sug.length?'':' Ingen nye forslag.'))}
+function mailAccts(){if(mode!=='google')return[];return[{email:(user&&user.email||LS('pb-hint')||'Hovedkontoen'),main:true},...meta.accts.map(e=>({email:e,main:false}))]}
+function tokOf(a){if(a.main)return hasGmail()&&live()?auth:null;const x=XT()[a.email];return x&&Date.now()<x.exp?x:null}
+function autoScan(){const ok=mailAccts().some(tokOf);if(mode==='google'&&ok&&meta.auto&&(!meta.last||Date.now()-new Date(meta.last)>6*36e5))scan(false);else if(meta.last)mst(sinceTxt()+(meta.sug.length?'':' Ingen nye forslag.'))}
 function gd(d){return d.getFullYear()+'/'+String(d.getMonth()+1).padStart(2,'0')+'/'+String(d.getDate()).padStart(2,'0')}
 const known=n=>{const a=String(n).toLowerCase().trim();return a.length>1&&subs.some(s=>{const b=s.name.toLowerCase();return b.includes(a)||a.includes(b)})};
 /* les Gmail-meldinger */
@@ -456,23 +478,45 @@ function mailErr(e){const c=e&&e.code;
 async function scan(manual){
  if(scanning)return;
  if(mode!=='google'){mst('Logg inn med Google for å bruke e-postsjekken.',true);return}
- if(!hasGmail()||!live()){if(manual){LS('pb-gmail',true);LS('pb-scan-after',true);startLogin(GMAIL,false)}else mst('Trykk «Sjekk e-posten nå» for å gi Pengeblikk lov til å lese Gmail.');return}
+ const list=mailAccts();
+ if(manual){const tries=SS('pb-xtry')||{};
+  for(const a of list){if(tokOf(a))continue;const n=tries[a.email]||0;if(n>=2)continue;tries[a.email]=n+1;SS('pb-xtry',tries);LS('pb-scan-after',true);
+   if(a.main){if(n>=1)continue;LS('pb-gmail',true);startLogin(GMAIL,false)}
+   else{const had=!!XT()[a.email]||n===0;startLogin('',n===0&&had,{hint:a.email})}
+   return}
+  SS('pb-xtry',null)}
+ const go2=list.filter(tokOf);
+ if(!go2.length){mst(list.length>1?'Trykk «Sjekk e-posten nå» for å koble til e-postkontoene.':'Trykk «Sjekk e-posten nå» for å gi Pengeblikk lov til å lese Gmail.');return}
  scanning=true;$('mScan').disabled=true;mst('Sjekker e-posten …');
+ let added=0,errs=[],done=0;
  try{
-  const since=meta.last?new Date(new Date(meta.last)-3*864e5):new Date(Date.now()-120*864e5);
-  const q=`after:${gd(since)} {abonnement subscription prøveperiode "free trial" "gratis prøveperiode" medlemskap membership fornyes fornyelse renews renewal "your plan" "din plan" kvittering receipt} -in:sent -category:promotions`;
-  const l=await gapi('https://gmail.googleapis.com/gmail/v1/users/me/messages?maxResults=50&q='+encodeURIComponent(q));
-  const ids=(l.messages||[]).map(x=>x.id).filter(id=>!meta.seen.includes(id)).slice(0,30);
-  if(!ids.length){meta.last=new Date().toISOString();saveMeta();mst(sinceTxt()+' Ingen nye abonnementer funnet.');return}
-  const msgs=[];let done=0;
-  await Promise.all([0,1,2,3,4].map(async k=>{for(let i=k;i<ids.length;i+=5){try{msgs.push(msgOf(await gapi('https://gmail.googleapis.com/gmail/v1/users/me/messages/'+ids[i]+'?format=full')))}catch(e){if(e.code==='expired'||e.code==='offline')throw e}mst('Leser e-post '+(++done)+' av '+ids.length+' …')}}));
-  let added=0;
-  for(const m of msgs){const x=parseMail(m);if(!x||known(x.name)||meta.dis.includes(x.sugId)||meta.sug.some(y=>y.sugId===x.sugId||y.name.toLowerCase()===x.name.toLowerCase()))continue;meta.sug.unshift(x);added++}
-  meta.seen=[...new Set([...meta.seen,...ids])].slice(-500);meta.last=new Date().toISOString();meta.sug=meta.sug.slice(0,20);saveMeta();renderSug();render();
-  mst(sinceTxt()+(added?` Fant ${nyeTxt(added)} – se under.`:' Ingen nye abonnementer funnet.'));
+  for(const a of go2){const tok=tokOf(a),pre=a.main?'':a.email+':';
+   try{
+    const lb=meta.lastBy[a.email]||(a.main?meta.last:null);
+    const since=lb?new Date(new Date(lb)-3*864e5):new Date(Date.now()-120*864e5);
+    const q=`after:${gd(since)} {abonnement subscription prøveperiode "free trial" "gratis prøveperiode" medlemskap membership fornyes fornyelse renews renewal "your plan" "din plan" kvittering receipt} -in:sent -category:promotions`;
+    const l=await gapi('https://gmail.googleapis.com/gmail/v1/users/me/messages?maxResults=50&q='+encodeURIComponent(q),{},tok);
+    const ids=(l.messages||[]).map(x=>x.id).filter(id=>!meta.seen.includes(pre+id)).slice(0,30);
+    const msgs=[];
+    await Promise.all([0,1,2,3,4].map(async k=>{for(let i=k;i<ids.length;i+=5){try{msgs.push(msgOf(await gapi('https://gmail.googleapis.com/gmail/v1/users/me/messages/'+ids[i]+'?format=full',{},tok)))}catch(e){if(e.code==='expired'||e.code==='offline')throw e}mst('Leser e-post '+(++done)+(go2.length>1?' ('+a.email+')':'')+' …')}}));
+    for(const m of msgs){const x=parseMail(m);if(!x)continue;x.sugId='g'+pre+m.id;x.acct=a.email;if(known(x.name)||meta.dis.includes(x.sugId)||meta.sug.some(y=>y.sugId===x.sugId||y.name.toLowerCase()===x.name.toLowerCase()))continue;meta.sug.unshift(x);added++}
+    meta.seen=[...new Set([...meta.seen,...ids.map(id=>pre+id)])].slice(-500);meta.lastBy[a.email]=new Date().toISOString();
+   }catch(e){if(e.code==='expired'&&!a.main){const m=XT();delete m[a.email];XT(m)}errs.push([a,e])}}
+  if(errs.length<go2.length)meta.last=new Date().toISOString();
+  meta.sug=meta.sug.slice(0,20);saveMeta();renderSug();render();renderAccts();
+  const skipped=list.length-go2.length;
+  let t=sinceTxt()+(added?` Fant ${nyeTxt(added)} – se under.`:' Ingen nye abonnementer funnet.');
+  if(errs.length)t+=' '+(go2.length>1?errs.map(([a])=>a.email).join(', ')+': ':'')+mailErr(errs[0][1]);
+  else if(skipped)t+=` ${skipped===1?'Én konto':skipped+' kontoer'} ble ikke sjekket – trykk «Sjekk e-posten nå».`;
+  mst(t,errs.length&&errs.length===go2.length);
   if(added&&!manual&&tab!=='mail')toast(`Fant ${nyeTxt(added)} i e-posten`);
- }catch(e){mst(mailErr(e),true)}
- finally{scanning=false;$('mScan').disabled=false}}
+ }finally{scanning=false;$('mScan').disabled=false}}
+function renderAccts(){const el=$('accts');if(!el)return;const list=mailAccts();$('acctW').hidden=mode!=='google';if(mode!=='google')return;
+ el.innerHTML=list.map(a=>{const ok=tokOf(a);return`<div class="row" style="cursor:default">${av(a.email)}<span class="nm"><b>${esc(a.email)}</b><small>${a.main?(hasGmail()?'Kontoen du er logget inn med':'Ikke koblet til ennå'):ok?'Koblet til':'Kobles til når du trykker «Sjekk»'}</small></span>${a.main?'':`<button class="btn sm ghost" data-rm="${esc(a.email)}" aria-label="Fjern ${esc(a.email)}">Fjern</button>`}</div>`}).join('')}
+$('accts').addEventListener('click',e=>{const b=e.target.closest('[data-rm]');if(!b)return;const em=b.dataset.rm;
+ const m=XT();if(m[em])fetch('https://oauth2.googleapis.com/revoke?token='+encodeURIComponent(m[em].token),{method:'POST',mode:'no-cors'}).catch(()=>{});delete m[em];XT(m);
+ meta.accts=meta.accts.filter(x=>x!==em);delete meta.lastBy[em];meta.sug=meta.sug.filter(x=>x.acct!==em);saveMeta();renderSug();render();renderAccts();toast(em+' er fjernet')});
+$('addAcct').addEventListener('click',()=>{if(mode!=='google')return;if(meta.accts.length>=5){toast('Du kan ha opptil 6 kontoer');return}startLogin('',false,{hint:''})});
 $('mScan').addEventListener('click',()=>scan(true));
 function sugToSub(x){const d=new Date(today());d.setMonth(d.getMonth()+1);
  return{name:x.name,price:x.price??'',interval:x.interval,next:x.next||ds(x.trial?step(today(),'w',1):d),status:x.trial?'trial':'aktiv',cat:CATS[CATS.length-1],use:'',link:'',note:(x.currency&&x.currency!=='NOK'?'Pris i '+x.currency+'. ':'')+'Funnet i e-post',sugId:x.sugId}}
@@ -482,7 +526,7 @@ function renderSug(){
  $('sug').innerHTML=meta.sug.map(x=>`<div class="sg" data-id="${esc(x.sugId)}"><span class="h">${x.trial?'Ny prøveperiode funnet i e-posten':'Nytt abonnement funnet i e-posten'}${x.guessed?' (usikker gjetning)':''}</span>
   <span class="nm">${esc(x.name)}</span>
   <span class="pr">${x.price!=null?esc(new Intl.NumberFormat('nb-NO').format(x.price))+' '+(x.currency==='NOK'?'kr':esc(x.currency))+' per '+INTN[x.interval]:'Fant ikke prisen'}${x.next?' · '+(x.trial?'prøveperioden slutter ':'neste trekk ')+esc(pd(x.next).toLocaleDateString('nb-NO',{day:'numeric',month:'long'})):''}</span>
-  ${x.evidence?`<span class="ev">«${esc(x.evidence)}»</span>`:''}<span class="src">Fra ${esc(x.from)} – ${esc(x.subject)}</span>
+  ${x.evidence?`<span class="ev">«${esc(x.evidence)}»</span>`:''}<span class="src">Fra ${esc(x.from)} – ${esc(x.subject)}${x.acct&&meta.accts.length?` · sendt til ${esc(x.acct)}`:''}</span>
   <div class="acts">${x.price!=null&&x.currency==='NOK'?'<button class="btn sm" data-s="save">Lagre</button>':''}<button class="btn sm ${x.price!=null&&x.currency==='NOK'?'ghost':''}" data-s="edit">${x.price!=null&&x.currency==='NOK'?'Se over og lagre':'Fyll inn og lagre'}</button><button class="btn sm ghost" data-s="no">Ikke et abonnement</button></div></div>`).join('')}
 $('sug').addEventListener('click',e=>{const b=e.target.closest('button[data-s]');if(!b)return;const id=b.closest('.sg').dataset.id,x=meta.sug.find(y=>y.sugId===id);if(!x)return;
  if(b.dataset.s==='no'){dropSug(id,true);toast(x.name+' blir ikke foreslått igjen')}

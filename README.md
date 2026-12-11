@@ -38,7 +38,7 @@ Dette er gratis og tar 10–15 minutter.
 4. **Samtykkeskjermen:** gå til «APIer og tjenester → OAuth-samtykkeskjerm» (eller «Google Auth Platform»):
    - Brukertype: **Ekstern**
    - Appnavn: `Pengeblikk`, og e-post for brukerstøtte: din e-post
-   - Under **Målgruppe / Testbrukere**: legg til din egen Gmail-adresse, og eventuelt venners adresser (opptil 100)
+   - Under **Målgruppe / Testbrukere**: legg til **alle** Gmail-adressene dine som skal sjekkes (både den du logger inn med og de du kobler til under E-post), og eventuelt venners adresser (opptil 100)
    - La appen stå i **Testing**. Da slipper du Googles godkjenningsprosess.
 5. **Lag nøkkelen:** gå til «APIer og tjenester → Påloggingsinformasjon → Opprett påloggingsinformasjon → OAuth-klient-ID»:
    - Programtype: **Nettapplikasjon**
@@ -61,6 +61,8 @@ Dette er gratis og tar 10–15 minutter.
 2. **iPhone (Safari):** Del-knappen → «Legg til på Hjem-skjerm».
    **Android (Chrome):** ⋮ → «Installer app».
 3. Åpne Pengeblikk fra hjemskjermen og trykk **Logg inn med Google**.
+
+Flere Gmail-kontoer: logg inn med den ene, gå til **E-post** og trykk **+ Legg til e-postkonto** for de andre. Tilgangen varer en time om gangen. Når du trykker «Sjekk e-posten nå», henter appen ny tilgang selv (du ser et kort blink), så lenge du er innlogget på kontoene i nettleseren.
 
 Første gang viser Google meldingen «Google har ikke bekreftet denne appen». Det er normalt for apper i testmodus. Trykk **Fortsett**.
 
